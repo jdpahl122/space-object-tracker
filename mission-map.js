@@ -1,4 +1,5 @@
-import { circularPosition, gatePosition, minute, vehiclePosition } from "./mission-flight.js";
+import { launchSites } from "./mission-data/sites.js";
+import { circularPosition, earthRadius, gatePosition, launchSitePosition, minute, vehiclePosition } from "./mission-flight.js";
 
 const trafficStyles = {
   Satellite: { color: "#69d9f3", size: 1.35, opacity: .44 },
@@ -65,8 +66,8 @@ export function createMissionMap(container, earth, canvas, fallback, vehicleName
   }
 
   function setFlight(scenario, plan, flight) {
-    if (context?.scenario !== scenario) {
-      gateTrack = sample(scenario.start, scenario.start + 96 * minute, 121, time => visual(gatePosition(scenario, time)));
+    if (context?.scenario !== scenario || context.plan.siteId !== plan.siteId) {
+      gateTrack = sample(scenario.start, scenario.start + 96 * minute, 121, time => visual(gatePosition(scenario, plan.siteId, time)));
     }
     context = { scenario, plan, flight };
     route = sample(flight.launch, flight.arrival, 121, time => visual(vehiclePosition(plan, flight, time)));
@@ -103,7 +104,9 @@ export function createMissionMap(container, earth, canvas, fallback, vehicleName
     const date = new Date(time);
     const { scenario, plan, flight } = context ?? {};
     const vehicle = context && visual(vehiclePosition(plan, flight, time));
-    const gate = context && visual(gatePosition(scenario, time));
+    const gate = context && visual(gatePosition(scenario, plan.siteId, time));
+    const pad = context && launchSitePosition(plan.siteId, time);
+    const site = pad && [pad[1] / earthRadius, pad[2] / earthRadius, pad[0] / earthRadius];
     const contact = selected && at(selected, time, date);
     const target = focus === "contact" ? contact : focus === "gate" ? gate : focus === "vehicle" ? vehicle : null;
     const axes = target ? cameraAxes(Math.atan2(target[0], target[2]) + .67,
@@ -180,7 +183,7 @@ export function createMissionMap(container, earth, canvas, fallback, vehicleName
     }
     pen.globalAlpha = 1;
 
-    function marker(point, color, label, ring) {
+    function marker(point, color, label, ring, labelBelow = false) {
       const p = project(point);
       if (!p?.visible) return;
       pen.beginPath();
@@ -196,7 +199,7 @@ export function createMissionMap(container, earth, canvas, fallback, vehicleName
       pen.font = "600 10px ui-monospace, monospace";
       const labelWidth = pen.measureText(label).width + 12;
       const x = Math.min(p.x + ring + 4, width - labelWidth - 8);
-      const y = p.y + (ring === 10 ? 8 : -20);
+      const y = p.y + (labelBelow ? 8 : -20);
       pen.fillStyle = "#091425ed";
       pen.fillRect(x, y, labelWidth, 17);
       pen.fillStyle = color;
@@ -207,9 +210,10 @@ export function createMissionMap(container, earth, canvas, fallback, vehicleName
     line(gateTrack, "#68ddfd8c", 1.05, [3, 6]);
     line(route, "#d6fc81", 1.8);
     if (selected) line(selectedTrack, "#ffb572cf", 1.35, [5, 4]);
-    marker(gate, "#68ddfd", "DEPLOYMENT GATE", 10);
+    marker(site, "#f1dfac", launchSites[plan.siteId].name.toUpperCase(), 4, true);
+    marker(gate, "#68ddfd", "DEPLOYMENT GATE", 10, true);
     marker(contact, "#ffb572", selected?.id, 8);
-    marker(vehicle, "#d6fc81", selected && focus === "contact" ? "" : vehicleName.toUpperCase(), 6);
+    marker(vehicle, "#d6fc81", time <= flight.launch || selected && focus === "contact" ? "" : vehicleName.toUpperCase(), 6);
   }
 
   earth.addEventListener("texture-ready", () => { fallback.hidden = true; draw(lastTime); });

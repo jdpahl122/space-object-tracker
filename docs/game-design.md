@@ -1,6 +1,6 @@
 # Orbital Atlas: Mission Control — Game Design
 
-Status: draft for review. Stormwatch now lets players screen and fly a route through the tracked catalog, adjust a parking-orbit coast and avoidance burn, and attempt a timed deployment.
+Status: draft for review. Stormwatch has a launch-site picker, catalog-based traffic screening, and a timed deployment. Players can choose a site, change their parking-orbit coast and avoidance burn, and fly the resulting route.
 
 ## 1. Pitch
 
@@ -37,15 +37,17 @@ Players start with one base and can add more as they earn money. They choose fro
 | Kourou, FR | 5.2°N | Equatorial, GEO | Remote, supply cost |
 | Sriharikota, IN | 13.7°N | Low-cost customers | Range schedule limits |
 | Mahia, NZ | 39.3°S | Small-launch cadence | Small vehicles only |
-| Andøya, NO | 69.3°N | High-latitude polar | Winter weather |
+| Andøya, NO | 69°N | High-latitude polar | Winter weather |
 | Taiyuan / Baikonur | 38.8°N / 45.9°N | Specific markets | Political and market access limits |
 
 Rules the code can compute honestly:
 
-- A direct launch reaches inclinations greater than or equal to the site's latitude. Lower inclinations need a costly plane change.
+- A direct launch can reach inclinations from the site's absolute latitude to 180° minus that latitude. Orbits outside that range require a plane change.
 - Eastward launches get Earth-rotation help, which saves fuel. Equatorial sites benefit most.
 - The launch window opens when the site rotates under the target orbital plane. Compute it from the target RAAN and `satellite.gstime`, so windows are real and different for each site.
 - Each base has pads (limited launches per period), upkeep, a weather model and a range-congestion model.
+
+Stormwatch uses northbound plane crossings and a three-minute game tolerance on either side of each crossing. Cape Canaveral and Kourou get distinct UTC windows and separate deployment slots in the same 53° plane. Andøya's latitude puts that plane out of direct reach. Approximate site coordinates come from the launch-site listings. [NASA's Cape Canaveral listing](https://nssdc.gsfc.nasa.gov/spacewarn/spx613.html) · [ESA's Kourou listing](https://nebula.esa.int/sites/default/files/neb_study/123/C11183ExS.pdf) · [Andøya Space](https://andoyaspace.no/spaceport/)
 
 **Choosing several bases** is a portfolio decision. More bases means more reachable orbits and more cadence, but more fixed cost.
 
@@ -176,7 +178,7 @@ Constraints to plan around:
 ## 12. Milestones
 
 1. **Data-driven refactor (complete):** Stormwatch loads its contract, launch site, and vehicle from data files.
-2. **Base picker:** three sites with real latitude limits and launch windows.
+2. **Base picker (complete):** choose a site for Stormwatch, see its plane access and UTC window, and screen a route from the selected pad.
 3. **Conjunction screening (Stormwatch prototype):** a worker screens a simplified flight path against propagated catalog orbits. The exercise adds three simulated encounters and uses a generated training catalog when no snapshot is available. Impact odds and the moving deployment gate are game mechanics.
 4. **Contract board:** four to five contract types, single player, with economy v1.
 5. **Accounts and server resolution:** auth, callable mission resolution, pinned snapshots.

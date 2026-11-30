@@ -143,7 +143,7 @@ self.onmessage = async ({ data }) => {
       await startFlight(source, data.attempt);
     } else if (data.type === "screen") {
       const { validPlan } = await flightModule;
-      if (!validPlan(data.plan)) throw new Error("Invalid flight plan");
+      if (!validPlan(data.plan, context.scenario)) throw new Error("Invalid flight plan");
       postMessage({ type: "screen", request: data.request, ...await screen(data.plan) });
     }
   } catch {

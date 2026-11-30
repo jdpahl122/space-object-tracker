@@ -2,7 +2,7 @@ import { launchSites } from "./mission-data/sites.js";
 import { vehicles } from "./mission-data/vehicles.js";
 import {
   burns, chanceOfImpact, collisionRisk, contract, firstImpact, flightPlan, gateToleranceSeconds,
-  freshPlan, initialPlan, maxCoastMinutes, minute, suggestedLaunch, validAttempt, validPlan,
+  directInclination, initialPlan, maxCoastMinutes, minute, suggestedLaunch, validAttempt, validPlan,
 } from "./mission-flight.js";
 import { createMissionMap } from "./mission-map.js";
 
@@ -12,10 +12,9 @@ const timeline = byId("preview-time");
 const timelinePoints = byId("timeline-points");
 const report = byId("contact-list");
 const reportStatus = byId("report-status");
-const site = launchSites[contract.siteId];
 const vehicle = vehicles[contract.vehicleId];
 const startingWallet = 12400;
-const storageKey = "orbital-atlas-stormwatch-v2";
+const storageKey = "orbital-atlas-stormwatch-v3";
 const number = new Intl.NumberFormat("en-US");
 const utc = time => new Date(time).toISOString().slice(11, 16) + " UTC";
 const dateTime = new Intl.DateTimeFormat("en-GB", {
@@ -33,19 +32,16 @@ const gateIsOpen = flight => Math.abs(flight.gateOffsetSeconds) <= gateTolerance
 const map = createMissionMap(byId("orbital-map"), byId("mission-earth"), byId("mission-tracks"), byId("earth-fallback"), vehicle.name);
 let resume;
 let attempt = 0;
-let plan = { ...initialPlan };
+let plan;
 try {
   resume = JSON.parse(localStorage.getItem(storageKey));
-  if (validAttempt(resume?.attempt)) attempt = resume.attempt;
-  const oldSlot = !resume && JSON.parse(localStorage.getItem("orbital-atlas-stormwatch-v1"))?.slot;
-  if (validPlan(resume?.plan)) plan = resume.plan;
-  else if (attempt) plan = { ...freshPlan };
-  else if ([1, 2].includes(oldSlot)) plan.launchMinute = oldSlot === 1 ? 107 : 125;
+  const previous = resume ?? JSON.parse(localStorage.getItem("orbital-atlas-stormwatch-v2"));
+  if (validAttempt(previous?.attempt)) attempt = previous.attempt;
 } catch { /* Mission control can run with browser storage disabled. */ }
 
 let scenario, flight, worker, screening, outcome, activeContact;
 let phase = "plan";
-let preview = attempt ? "launch" : "contact";
+let preview = attempt ? "overview" : "contact";
 let previewTime;
 let animating = false;
 let revision = 0;
@@ -86,28 +82,51 @@ function renderBrief() {
   source.textContent = contract.brief.sourceLabel;
   byId("brief-inspiration").textContent = contract.brief.inspiration;
   const rows = [
-    ["Launch site", site.name], ["Vehicle", vehicle.name], ["Target inclination", `${contract.inclinationDegrees}°`],
+    ["Launch site", launchSites[plan?.siteId ?? contract.siteId].name], ["Vehicle", vehicle.name], ["Target inclination", `${contract.inclinationDegrees}°`],
     ["Base award", credits(contract.baseAward)], ["Priority bonus", credits(contract.priorityBonus)],
   ];
-  if (scenario) rows.push(["Priority cutoff", datedUtc(scenario.start + contract.priorityDeadlineMinutes * minute)],
-    ["Delivery deadline", datedUtc(scenario.start + contract.deadlineMinutes * minute)]);
+  if (scenario) {
+    const window = scenario.windows[plan.siteId];
+    rows.push(["Plane crossing", datedUtc(window.center)],
+      ["Priority cutoff", datedUtc(scenario.start + contract.priorityDeadlineMinutes * minute)],
+      ["Delivery deadline", datedUtc(scenario.start + contract.deadlineMinutes * minute)]);
+  }
   byId("brief-details").innerHTML = details(rows);
 }
 
-function rangeControl(id, label, max, note) {
+const windowTime = launchMinute => utc(scenario.start + launchMinute * minute);
+const latitude = site => `${Math.abs(site.latitudeDegrees)}°${site.latitudeDegrees < 0 ? "S" : "N"}`;
+
+function renderSites() {
+  return `<fieldset class="site-controls"><legend>Launch site</legend>
+    <div class="site-options">${Object.entries(launchSites).map(([id, site]) => {
+      const window = scenario.windows[id];
+      const note = window ? `${windowTime(window.opens).slice(0, 5)}–${windowTime(window.closes)}`
+        : directInclination(site, contract.inclinationDegrees) ? "No pass this cycle" : `Needs ≥${Math.abs(site.latitudeDegrees)}° orbit`;
+      return `<label class="site-option">
+        <input type="radio" name="siteId" value="${id}" aria-label="${site.name}" aria-describedby="site-${id}"${plan.siteId === id ? " checked" : ""}${window ? "" : " disabled"}>
+        <strong>${site.name}</strong>
+        <span id="site-${id}"><small>${latitude(site)}</small><small>${note}</small></span>
+      </label>`;
+    }).join("")}</div>
+  </fieldset>`;
+}
+
+function rangeControl(id, label, max, note, min = 0) {
   return `<div class="plan-range">
     <div class="range-label"><label for="${id}">${label}</label><output id="${id}-value" for="${id}"></output></div>
-    <input id="${id}" type="range" name="${id}" min="0" max="${max}" step="1" value="${plan[id]}" aria-describedby="${id}-note">
+    <input id="${id}" type="range" name="${id}" min="${min}" max="${max}" step="1" value="${plan[id]}" aria-describedby="${id}-note">
     <div id="${id}-note" class="range-note">${note}</div>
   </div>`;
 }
 
 function renderInputs() {
+  const window = scenario.windows[plan.siteId];
   const planning = phase === "plan";
   return `<div class="planning-inputs">
-    ${planning ? rangeControl("launchMinute", "Liftoff", contract.launchWindow.minutes,
-      `<span>${utc(scenario.start)}</span><span>${utc(scenario.start + contract.launchWindow.minutes * minute)}</span>`)
-    : `<p class="locked-time">Liftoff <strong>${utc(flight.launch)}</strong></p>`}
+    ${planning ? renderSites() + rangeControl("launchMinute", "Liftoff", window.closes,
+      `<span>${windowTime(window.opens)}</span><span>${windowTime(window.closes)}</span>`, window.opens)
+    : `<p class="locked-time">${launchSites[plan.siteId].name} <strong>${utc(flight.launch)}</strong></p>`}
     ${rangeControl("coastMinutes", "Parking-orbit coast", maxCoastMinutes, "<span>Immediate transfer</span><span>" + maxCoastMinutes + " min</span>")}
     <fieldset class="burn-controls"><legend>Avoidance burn</legend>
       <div class="burn-options">${Object.entries(burns).map(([id, burn]) => `<label><input name="burn" type="radio" value="${id}"${plan.burn === id ? " checked" : ""}><span>${burn.label}<small>${burn.deltaV} m/s</small></span></label>`).join("")}</div>
@@ -171,7 +190,7 @@ function renderControls() {
   if (phase !== "debrief") {
     const planning = phase === "plan";
     controls.innerHTML = (planning
-      ? heading("Flight planner", "Planning", `Set your liftoff from ${site.name}, then screen the route to the deployment gate.`)
+      ? heading("Flight planner", "Planning", `Choose a site with access to the ${contract.inclinationDegrees}° plane, then screen your route to the deployment gate.`)
       : heading("Parking orbit", "In flight", `${vehicle.name} is holding. You can still change the coast and burn before committing to the gate.`))
       + renderInputs() + '<div id="plan-readout" aria-live="polite"></div><p id="planning-note" class="planning-note"></p>'
       + (planning ? '<button type="button" id="align-launch" class="text-button" data-action="align">Find a gate-aligned liftoff</button>' : "")
@@ -188,7 +207,7 @@ function renderControls() {
     controls.innerHTML = heading("Mission debrief", delivered ? "Delivered" : "Failed", explanation)
       + `<div class="panel-event${delivered ? "" : " warning"}"><h3>${collision ? "Collision" : delivered ? "Payload deployed" : "Deployment gate missed"}</h3><p id="result-note"></p></div>`
       + `<dl class="metrics">${metric("Net profit", `${signed(profit)} cr`, "", delivered ? "aligned" : "danger")}${metric("Reputation", `${signed(xp)} XP`)}</dl>`
-      + details([["Payloads deployed", `${delivered ? contract.payloadCount : 0} / ${contract.payloadCount}`],
+      + details([["Launch site", launchSites[plan.siteId].name], ["Payloads deployed", `${delivered ? contract.payloadCount : 0} / ${contract.payloadCount}`],
         ["Flight cost", credits(flight.cost)], ["Bonus paid", credits(delivered ? flight.bonus : 0)]])
       + `<div class="action-dock">${button("Plan another flight", "replay")}</div>`;
     byId("result-note").textContent = collision ? `${outcome.contact.object.name} · ${elapsed(outcome.time, flight)}`
@@ -234,7 +253,7 @@ function renderPreview() {
     choice.disabled = animating || (choice.dataset.preview === "contact" && !contact);
     choice.setAttribute("aria-pressed", String(choice.dataset.preview === preview));
   }
-  const targets = { launch: flight.launch, parking: flight.parking, arrival: flight.arrival,
+  const targets = { launch: flight.launch, overview: flight.launch, parking: flight.parking, arrival: flight.arrival,
     contact: contact?.time ?? flight.transfer, outcome: outcome?.time };
   viewTime(targets[preview] ?? Math.min(flight.arrival, Math.max(flight.launch, previewTime ?? flight.launch)));
   const callout = byId("map-callout");
@@ -287,7 +306,10 @@ function requestScreen() {
 }
 
 function updatePlan(change) {
-  plan = { ...plan, ...change };
+  const next = { ...plan, ...change };
+  if (!validPlan(next, scenario)) return;
+  const siteChanged = next.siteId !== plan.siteId;
+  plan = next;
   flight = flightPlan(scenario, plan);
   screening = undefined;
   activeContact = undefined;
@@ -296,7 +318,14 @@ function updatePlan(change) {
   revision++;
   clearTimeout(timer);
   timer = setTimeout(requestScreen, 120);
-  renderReadout();
+  if (siteChanged) {
+    preview = "launch";
+    renderControls();
+    renderBrief();
+    controls.querySelector('input[name="siteId"]:checked').focus({ preventScroll: true });
+  } else {
+    renderReadout();
+  }
   renderReport();
   renderPreview();
 }
@@ -353,9 +382,9 @@ function fly(toParking) {
 
 function openNextFlight() {
   attempt++;
-  plan = { ...freshPlan };
+  plan = undefined;
   phase = "plan";
-  preview = "launch";
+  preview = "overview";
   scenario = undefined;
   flight = undefined;
   screening = undefined;
@@ -378,8 +407,9 @@ function openNextFlight() {
 function receiveWorker({ data }) {
   if (data.type === "ready") {
     scenario = data.scenario;
-    if (attempt && resume?.scenario && resume.scenario !== scenario.id) plan = { ...freshPlan };
-    if (resume?.scenario === scenario.id && validPlan(resume.plan)) {
+    plan = initialPlan(scenario);
+    if (resume?.scenario === scenario.id && validPlan(resume.plan, scenario)) {
+      plan = resume.plan;
       if (resume.phase === "parking") {
         phase = "parking";
         preview = "parking";
@@ -441,6 +471,9 @@ function screeningFailed() {
 
 controls.addEventListener("input", event => {
   const { name, value } = event.target;
+  if (name === "siteId" && phase === "plan" && scenario.windows[value]) {
+    updatePlan({ siteId: value, launchMinute: scenario.windows[value].opens });
+  }
   if (name === "launchMinute" || name === "coastMinutes") updatePlan({ [name]: Number(value) });
   if (name === "burn") updatePlan({ burn: value });
 });

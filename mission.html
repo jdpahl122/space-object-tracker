@@ -60,6 +60,7 @@
             <li><span class="key key-plan" aria-hidden="true"></span> Flight path</li>
             <li><span class="key key-gate" aria-hidden="true"></span> Deployment gate</li>
             <li><span class="key key-traffic" aria-hidden="true"></span> Tracked object</li>
+            <li><span class="key key-site" aria-hidden="true"></span> Launch site</li>
             <li><span class="key key-debris" aria-hidden="true"></span> Selected contact</li>
           </ul>
           <a class="mobile-plan-link" href="#mission-controls">Flight plan <span aria-hidden="true">↓</span></a>
@@ -110,7 +111,7 @@
 
   <dialog id="data-dialog">
     <div class="dialog-heading"><h2>Orbit data</h2><form method="dialog"><button class="secondary close-button" aria-label="Close orbit data">×</button></form></div>
-    <p>The map plots the full catalog snapshot and hides objects behind Earth. Catalog positions use SGP4. Exercise contacts guarantee traffic to practice against, and the training catalog supplies simulated traffic when a snapshot is unavailable. The flight path, deployment gate, and impact odds are part of the game simulation.</p>
+    <p>The map plots the full catalog snapshot and hides objects behind Earth. Catalog positions use SGP4. Exercise contacts guarantee traffic to practice against, and the training catalog supplies simulated traffic when a snapshot is unavailable. Launch windows use the northbound orbital-plane crossing and a three-minute game tolerance. Stormwatch reserves a deployment slot for each base in the same target plane. The launch path, gate, and impact odds are simulated.</p>
     <div id="orbit-details"></div>
     <a href="https://celestrak.org/NORAD/elements/" target="_blank" rel="noopener noreferrer">Source: CelesTrak GP data ↗</a>
   </dialog>
