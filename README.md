@@ -12,29 +12,78 @@ npm --prefix functions ci
 npm run emulate
 ```
 
-Open [Orbital Atlas](http://localhost:4173). With the emulators running, open a second terminal in the project directory and run:
+Open [Orbital Atlas](http://localhost:4173). The emulators use the demo project and export their data to `.firebase-data` on a graceful shutdown. Run import commands from a second terminal in the same project directory.
+
+## Data sources
+
+| Source | Data used by Orbital Atlas |
+| --- | --- |
+| [CelesTrak SATCAT CSV](https://celestrak.org/pub/satcat.csv) | Object names, NORAD IDs, types, ownership codes, operational status, and decay dates. [Field definitions](https://celestrak.org/satcat/satcat-format.php) · [Status codes](https://celestrak.org/satcat/status.php) |
+| [CelesTrak GP feeds](https://celestrak.org/NORAD/elements/index.php?FORMAT=csv) | Current orbital elements in OMM-compatible CSV. Default groups cover active objects, recent launches, analyst objects, the Fengyun-1C, Iridium 33, and Cosmos 2251 debris groups, GEO Protected Zone Plus, and potential decays. [Query formats](https://celestrak.org/NORAD/documentation/gp-data-formats.php) · [Usage policy](https://celestrak.org/usage-policy.php) |
+| [USSPACECOM / Space-Track GP](https://www.space-track.org/documentation) | Optional authenticated bulk feed for broader Earth-orbit coverage. The query selects on-orbit objects with an element epoch newer than 10 days. CelesTrak SATCAT still supplies the metadata. [Bulk GP CSV query](https://www.space-track.org/basicspacedata/query/class/gp/decay_date/null-val/epoch/%3Enow-10/format/csv) |
+| [NASA/JPL CNEOS Close-Approach Data](https://ssd-api.jpl.nasa.gov/doc/cad.html) | Earth flybys within 0.05 AU over the next 60 days, up to 500 results. The view uses JPL's TDB time, closest distance, relative speed, and diameter where available. [Fair use policy](https://ssd-api.jpl.nasa.gov/doc/) |
+
+## Pull and upsert locally
+
+### CelesTrak
+
+Run the default importer to pull SATCAT and the configured GP feeds, archive the source files, upsert metadata, and publish a globe snapshot.
 
 ```bash
 npm run import:local
 ```
 
-Refresh the browser after the import completes. The emulators use the demo project and export their data to `.firebase-data` on a graceful shutdown. To reuse downloaded files, pass a SATCAT CSV followed by one or more OMM-compatible GP CSV files:
+It reuses GP downloads within each two-hour UTC window and SATCAT within each UTC day. For an offline import or a custom selection of GP groups, pass a SATCAT CSV first, followed by every GP file you want in the snapshot. The following commands download and import the active group.
 
 ```bash
-npm run import:local -- /path/to/satcat.csv /path/to/gp.csv
+mkdir -p /tmp/orbital-atlas-catalog &&
+  curl -fsS --compressed 'https://celestrak.org/pub/satcat.csv' \
+    -o /tmp/orbital-atlas-catalog/satcat.csv &&
+  curl -fsS --compressed 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=CSV' \
+    -o /tmp/orbital-atlas-catalog/active.csv &&
+  npm run import:local -- /tmp/orbital-atlas-catalog/satcat.csv /tmp/orbital-atlas-catalog/active.csv
 ```
 
-The default feeds include active satellites, recent launches, analyst objects, the Fengyun-1C, Iridium 33, and Cosmos 2251 debris groups, GEO Protected Zone Plus, and potential decays. Firestore retains the wider SATCAT metadata. The globe draws Earth-orbit objects with usable elements in the selected feeds. Satellite activity comes from [CelesTrak's operational status codes](https://celestrak.org/satcat/status.php). A jump far from the current element epoch is an extrapolation.
+For routine refreshes, use the automatic importer so it can reuse its download cache.
 
-For broader coverage, the importer supports the registered [Space-Track GP catalog](https://www.space-track.org/documentation). In a local emulator session, provide `SPACE_TRACK_LOCAL_CREDENTIALS` as a JSON object with `identity` and `password`, through the process environment. For a deployed function, store the same JSON in Secret Manager, grant the refresh function's service account access to that secret, and set `SPACE_TRACK_SECRET_VERSION` to its version resource name. This switches the orbital data feed to Space-Track while retaining CelesTrak SATCAT for metadata. An exported Space-Track GP CSV also works with file import.
+### Space-Track
 
-To load the **Flybys** view in the emulators, set `ORBITAL_ATLAS_CATALOG_CONTACT` to your public project email or HTTPS contact URL and run:
+Run the following commands in WSL to use a registered Space-Track account for one local import. The password prompt hides what you type.
 
 ```bash
-npm run import:flybys
+read -r -p 'Space-Track account: ' atlas_identity
+read -rs -p 'Space-Track password: ' atlas_password
+printf '\n'
+SPACE_TRACK_LOCAL_CREDENTIALS="$(
+  printf '%s\n%s\n' "$atlas_identity" "$atlas_password" |
+    node -e 'const [identity, password] = require("node:fs").readFileSync(0, "utf8").split("\n"); process.stdout.write(JSON.stringify({ identity, password }));'
+)" npm run import:local
+unset atlas_identity atlas_password
 ```
 
-The daily importer uses the same contact setting in Firebase Functions. [NASA/JPL CNEOS](https://ssd-api.jpl.nasa.gov/doc/cad.html) supplies Earth encounters within 0.05 AU over the next 60 days. The view displays JPL's time in TDB and shows closest distance on a schematic. The browser reads the cached catalog from Firebase.
+If you already have a Space-Track GP CSV export, pass it to the same file import with a CelesTrak SATCAT CSV first.
+
+### NASA/JPL close approaches
+
+Replace the example contact with your public project email or HTTPS contact URL. The importer includes it in the User-Agent header and reuses a successful import for the rest of the UTC day.
+
+```bash
+ORBITAL_ATLAS_CATALOG_CONTACT='contact@example.com' npm run import:flybys
+```
+
+### How upserts and publishing work
+
+1. The Earth-orbit importer joins SATCAT and GP rows by NORAD catalog ID. When several feeds include the same object, it keeps the GP row with the newest element epoch.
+2. Firestore stores SATCAT metadata at `objects/{noradId}`. The importer fingerprints normalized records and writes only new or changed documents. Records absent from later input remain in Firestore. The globe snapshot includes Earth-orbit objects with usable elements in the selected GP feeds and excludes objects marked as decayed.
+3. Cloud Storage keeps compressed raw inputs under `raw/` and versioned globe snapshots under `snapshots/`. After the archive and metadata writes succeed, the importer updates `catalog/current`. The browser reads that manifest through `/api/catalog`. A UTC jump far from the element epoch extrapolates from the available elements.
+4. The flyby importer archives the original JPL response and replaces the rolling `catalog/flybys` Firestore document. The browser reads it through `/api/flybys`.
+
+Refresh the app to load the results. You can also check the two published catalogs from your terminal.
+
+```bash
+curl -fsS http://localhost:4173/api/catalog
+curl -fsS http://localhost:4173/api/flybys
+```
 
 ## Firebase deployment
 
@@ -46,6 +95,6 @@ Configure [bucket CORS](https://firebase.google.com/docs/storage/web/download-fi
 npx firebase deploy --project YOUR_PROJECT_ID
 ```
 
-The first scheduled imports publish the Earth-orbit and close-approach catalogs. Historical backfill and an Earth–Moon view are separate milestones.
+In production, `refreshCatalog` runs every two hours at minute 37 UTC. To enable Space-Track, store the credentials as a JSON object with `identity` and `password` in Secret Manager, grant the function's runtime service account access, and set `SPACE_TRACK_SECRET_VERSION` to the full resource name `projects/PROJECT/secrets/SECRET/versions/VERSION`. `refreshFlybys` runs daily at 05:23 UTC and uses `ORBITAL_ATLAS_CATALOG_CONTACT` from the Functions environment.
 
-Data sources: [CelesTrak SATCAT](https://celestrak.org/satcat/), [GP data](https://celestrak.org/NORAD/elements/), and [usage policy](https://celestrak.org/usage-policy.php).
+Historical backfill and an Earth–Moon view are separate milestones.
