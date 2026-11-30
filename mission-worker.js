@@ -4,8 +4,8 @@ const flightModule = import("./mission-flight.js");
 const frameCache = new Map();
 let context;
 
-async function initialize() {
-  const { makeScenario, exerciseTraffic, trainingTraffic, earthRadius, contract } = await flightModule;
+async function loadTraffic() {
+  const { makeScenario, trainingTraffic, earthRadius, contract } = await flightModule;
   let published, objects;
   try {
     const snapshot = await trackedOrbits.loadCatalogSnapshot(AbortSignal.timeout(6500));
@@ -15,9 +15,8 @@ async function initialize() {
     // The local preview can run with only static files.
   }
   const epoch = Date.parse(published?.newestEpoch) || published?.publishedAt || Date.UTC(2026, 10, 29);
-  const scenario = makeScenario(published?.id ?? "training-v1", epoch);
-  const catalog = objects ?? trainingTraffic(scenario);
-  const exercise = exerciseTraffic(scenario);
+  const id = published?.id ?? "training-v1";
+  const catalog = objects ?? trainingTraffic(makeScenario(id, epoch));
   const candidates = catalog.filter(object => {
     if (!object.elements) return object.radius <= earthRadius + contract.altitudeKm + 140;
     const { MEAN_MOTION, ECCENTRICITY } = object.elements;
@@ -26,15 +25,25 @@ async function initialize() {
     return meanRadius * (1 - ECCENTRICITY) <= earthRadius + contract.altitudeKm + 140
       && meanRadius * (1 + ECCENTRICITY) >= earthRadius - 60;
   });
-  context = {
-    scenario,
-    objects: [...exercise, ...candidates].map(object => ({
+  return {
+    id, epoch, catalog, published,
+    candidates: candidates.map(object => ({
       object, record: object.elements ? satellite.json2satrec(object.elements) : null,
     })),
   };
+}
+
+async function startFlight(traffic, attempt) {
+  const { makeScenario, exerciseTraffic, validAttempt } = await flightModule;
+  if (!validAttempt(attempt)) throw new Error("Invalid flight attempt");
+  const { id, epoch, catalog, candidates, published } = traffic;
+  const scenario = makeScenario(id, epoch, attempt);
+  const exercise = exerciseTraffic(scenario);
+  frameCache.clear();
+  context = { scenario, objects: [...exercise.map(object => ({ object, record: null })), ...candidates] };
   postMessage({
     type: "ready", scenario, display: [...exercise, ...catalog], count: catalog.length,
-    screened: context.objects.length - exercise.length, source: published ? "Catalog snapshot" : "Training catalog",
+    screened: candidates.length, source: published ? "Catalog snapshot" : "Training catalog",
     publishedEpoch: published?.newestEpoch,
   });
 }
@@ -126,15 +135,18 @@ async function screen(plan) {
   };
 }
 
-const ready = initialize();
+let traffic;
 self.onmessage = async ({ data }) => {
   try {
-    await ready;
-    const { validPlan } = await flightModule;
-    if (!validPlan(data.plan)) throw new Error("Invalid flight plan");
-    postMessage({ type: "screen", request: data.request, ...await screen(data.plan) });
+    const source = await (traffic ??= loadTraffic());
+    if (data.type === "start") {
+      await startFlight(source, data.attempt);
+    } else if (data.type === "screen") {
+      const { validPlan } = await flightModule;
+      if (!validPlan(data.plan)) throw new Error("Invalid flight plan");
+      postMessage({ type: "screen", request: data.request, ...await screen(data.plan) });
+    }
   } catch {
     postMessage({ type: "error", request: data.request });
   }
 };
-ready.catch(() => postMessage({ type: "error" }));

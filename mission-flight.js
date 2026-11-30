@@ -7,6 +7,7 @@ export const screenStep = 30_000;
 export const gateToleranceSeconds = 75;
 export const maxCoastMinutes = 36;
 export const initialPlan = { launchMinute: 16, coastMinutes: 12, burn: "none" };
+export const freshPlan = { launchMinute: 0, coastMinutes: 0, burn: "none" };
 export const burns = {
   none: { label: "None", deltaV: 0, cost: 0, offsetKm: 0 },
   raise: { label: "Raise arc", deltaV: 18, cost: 420, offsetKm: 24 },
@@ -16,6 +17,7 @@ export const burns = {
 const gravity = 398600.4418;
 const tau = 2 * Math.PI;
 const day = 24 * 60 * minute;
+const timeBetweenFlights = 4 * 60 * minute;
 const ascentMinutes = 8;
 const transferMinutes = 29;
 const parkingRadius = earthRadius + 270;
@@ -31,10 +33,28 @@ const planeX = [Math.cos(node), Math.sin(node), 0];
 const planeY = [-Math.sin(node) * Math.cos(inclination), Math.cos(node) * Math.cos(inclination), Math.sin(inclination)];
 const initialPhase = 0.7;
 
-export function makeScenario(id, epoch) {
+function gateReferencePlan(attempt) {
+  if (!attempt) return initialPlan;
   return {
-    id,
-    start: Math.floor(epoch / day) * day + contract.launchWindow.opensHour * 60 * minute,
+    launchMinute: 28 + attempt * 17 % 40,
+    coastMinutes: 9 + attempt * 7 % 13,
+    burn: "none",
+  };
+}
+
+export function validAttempt(attempt) {
+  return Number.isSafeInteger(attempt) && attempt >= 0 && attempt * timeBetweenFlights < 8e15;
+}
+
+export function makeScenario(id, epoch, attempt = 0) {
+  const reference = gateReferencePlan(attempt);
+  const gatePhase = arrivalPhase(reference)
+    - 60 * targetMotion * (reference.launchMinute + ascentMinutes + reference.coastMinutes + transferMinutes);
+  return {
+    id: attempt ? `${id}:${attempt}` : id,
+    attempt,
+    start: Math.floor(epoch / day) * day + contract.launchWindow.opensHour * 60 * minute + attempt * timeBetweenFlights,
+    gatePhase,
   };
 }
 
@@ -56,15 +76,12 @@ function arrivalPhase(plan) {
     + 60 * (parkingMotion * (ascentMinutes + plan.coastMinutes) + transferMotion * transferMinutes);
 }
 
-const gatePhase = arrivalPhase(initialPlan)
-  - 60 * targetMotion * (initialPlan.launchMinute + ascentMinutes + initialPlan.coastMinutes + transferMinutes);
-
 export function flightPlan(scenario, plan) {
   const launch = scenario.start + plan.launchMinute * minute;
   const parking = launch + ascentMinutes * minute;
   const transfer = parking + plan.coastMinutes * minute;
   const arrival = transfer + transferMinutes * minute;
-  const offset = arrivalPhase(plan) - gatePhase - targetMotion * (arrival - scenario.start) / 1000;
+  const offset = arrivalPhase(plan) - scenario.gatePhase - targetMotion * (arrival - scenario.start) / 1000;
   const gateOffsetSeconds = Math.round(Math.atan2(Math.sin(offset), Math.cos(offset)) / targetMotion);
   const onTime = arrival <= scenario.start + contract.deadlineMinutes * minute;
   const bonus = arrival <= scenario.start + contract.priorityDeadlineMinutes * minute
@@ -74,7 +91,7 @@ export function flightPlan(scenario, plan) {
 }
 
 export function gatePosition(scenario, time) {
-  const phase = gatePhase + targetMotion * (time - scenario.start) / 1000;
+  const phase = scenario.gatePhase + targetMotion * (time - scenario.start) / 1000;
   return inPlane(planeX, planeY, phase, targetRadius);
 }
 
@@ -135,10 +152,11 @@ export function circularPosition(object, time) {
 
 export function exerciseTraffic(scenario) {
   // Each training contact crosses a particular route. Its orbit stays fixed when the player replans.
+  const aligned = gateReferencePlan(scenario.attempt);
   return [
-    ["EX-01", "Exercise fragment 01", initialPlan, 36, 1.5],
-    ["EX-02", "Exercise upper stage 02", { ...initialPlan, coastMinutes: 15 }, 44, -1.3],
-    ["EX-03", "Exercise fragment 03", { ...initialPlan, launchMinute: 19, coastMinutes: 19 }, 48, 2.1],
+    ["EX-01", "Exercise fragment 01", aligned, 36, 1.5],
+    ["EX-02", "Exercise upper stage 02", { ...aligned, coastMinutes: aligned.coastMinutes + 3 }, 44, -1.3],
+    ["EX-03", "Exercise fragment 03", { ...aligned, launchMinute: aligned.launchMinute + 3, coastMinutes: aligned.coastMinutes + 7 }, 48, 2.1],
   ].map(([id, name, plan, minutes, turn]) => {
     const flight = flightPlan(scenario, plan);
     const epoch = flight.launch + minutes * minute;

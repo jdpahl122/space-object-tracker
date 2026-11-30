@@ -2,7 +2,7 @@ import { launchSites } from "./mission-data/sites.js";
 import { vehicles } from "./mission-data/vehicles.js";
 import {
   burns, chanceOfImpact, collisionRisk, contract, firstImpact, flightPlan, gateToleranceSeconds,
-  initialPlan, maxCoastMinutes, minute, suggestedLaunch, validPlan,
+  freshPlan, initialPlan, maxCoastMinutes, minute, suggestedLaunch, validAttempt, validPlan,
 } from "./mission-flight.js";
 import { createMissionMap } from "./mission-map.js";
 
@@ -32,26 +32,30 @@ const gateIsOpen = flight => Math.abs(flight.gateOffsetSeconds) <= gateTolerance
 
 const map = createMissionMap(byId("orbital-map"), byId("mission-earth"), byId("mission-tracks"), byId("earth-fallback"), vehicle.name);
 let resume;
+let attempt = 0;
 let plan = { ...initialPlan };
 try {
   resume = JSON.parse(localStorage.getItem(storageKey));
+  if (validAttempt(resume?.attempt)) attempt = resume.attempt;
   const oldSlot = !resume && JSON.parse(localStorage.getItem("orbital-atlas-stormwatch-v1"))?.slot;
   if (validPlan(resume?.plan)) plan = resume.plan;
+  else if (attempt) plan = { ...freshPlan };
   else if ([1, 2].includes(oldSlot)) plan.launchMinute = oldSlot === 1 ? 107 : 125;
 } catch { /* Mission control can run with browser storage disabled. */ }
 
 let scenario, flight, worker, screening, outcome, activeContact;
 let phase = "plan";
-let preview = "contact";
+let preview = attempt ? "launch" : "contact";
 let previewTime;
 let animating = false;
 let revision = 0;
 let pending;
 let timer;
 let screenFailed = false;
+let openingNextFlight = false;
 
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify({ scenario: scenario.id, plan, phase, outcome })); }
+  try { localStorage.setItem(storageKey, JSON.stringify({ scenario: scenario?.id, attempt, plan, phase, outcome })); }
   catch { /* Continue the current session. */ }
 }
 
@@ -159,7 +163,8 @@ function renderReadout() {
 
 function renderControls() {
   if (!scenario) {
-    controls.innerHTML = heading("Flight planner", "Planning", "Loading the catalog for the Stormwatch flight.")
+    controls.innerHTML = heading("Flight planner", "Planning", openingNextFlight
+      ? "Opening the next Stormwatch launch window." : "Loading the catalog for the Stormwatch flight.")
       + `<p id="loading-note" class="panel-event" role="status">Preparing flight screening…</p>`;
     return;
   }
@@ -278,7 +283,7 @@ function requestScreen() {
   clearTimeout(timer);
   if (!scenario || pending !== undefined || screenFailed) return;
   pending = revision;
-  worker.postMessage({ request: pending, plan });
+  worker.postMessage({ type: "screen", request: pending, plan });
 }
 
 function updatePlan(change) {
@@ -346,9 +351,34 @@ function fly(toParking) {
   requestAnimationFrame(frame);
 }
 
+function openNextFlight() {
+  attempt++;
+  plan = { ...freshPlan };
+  phase = "plan";
+  preview = "launch";
+  scenario = undefined;
+  flight = undefined;
+  screening = undefined;
+  outcome = undefined;
+  activeContact = undefined;
+  pending = undefined;
+  openingNextFlight = true;
+  revision++;
+  clearTimeout(timer);
+  timeline.disabled = true;
+  for (const choice of timelinePoints.querySelectorAll("button")) choice.disabled = true;
+  byId("map-callout").hidden = true;
+  save();
+  renderControls();
+  renderProgress();
+  renderReport();
+  worker.postMessage({ type: "start", attempt });
+}
+
 function receiveWorker({ data }) {
   if (data.type === "ready") {
     scenario = data.scenario;
+    if (attempt && resume?.scenario && resume.scenario !== scenario.id) plan = { ...freshPlan };
     if (resume?.scenario === scenario.id && validPlan(resume.plan)) {
       if (resume.phase === "parking") {
         phase = "parking";
@@ -360,6 +390,7 @@ function receiveWorker({ data }) {
         outcome = resume.outcome;
       }
     }
+    resume = undefined;
     flight = flightPlan(scenario, plan);
     map.setTraffic(data.display, scenario.start);
     map.setFlight(scenario, plan, flight);
@@ -374,8 +405,14 @@ function receiveWorker({ data }) {
     renderControls();
     renderReport();
     renderPreview();
+    save();
+    if (openingNextFlight) {
+      openingNextFlight = false;
+      byId("panel-title").focus({ preventScroll: true });
+    }
     requestScreen();
   } else if (data.type === "screen") {
+    if (data.request !== pending) return;
     pending = undefined;
     if (data.request !== revision) {
       requestScreen();
@@ -420,15 +457,7 @@ controls.addEventListener("click", event => {
     }
     case "launch": fly(true); break;
     case "fly": fly(false); break;
-    case "replay":
-      phase = "plan";
-      outcome = undefined;
-      preview = "contact";
-      save();
-      renderControls();
-      renderPreview();
-      byId("panel-title").focus({ preventScroll: true });
-      break;
+    case "replay": openNextFlight(); break;
   }
 });
 timeline.addEventListener("input", () => {
@@ -460,6 +489,7 @@ try {
   worker = new Worker("./mission-worker.js");
   worker.addEventListener("message", receiveWorker);
   worker.addEventListener("error", screeningFailed);
+  worker.postMessage({ type: "start", attempt });
 } catch {
   screeningFailed();
 }

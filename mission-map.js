@@ -65,9 +65,11 @@ export function createMissionMap(container, earth, canvas, fallback, vehicleName
   }
 
   function setFlight(scenario, plan, flight) {
+    if (context?.scenario !== scenario) {
+      gateTrack = sample(scenario.start, scenario.start + 96 * minute, 121, time => visual(gatePosition(scenario, time)));
+    }
     context = { scenario, plan, flight };
     route = sample(flight.launch, flight.arrival, 121, time => visual(vehiclePosition(plan, flight, time)));
-    gateTrack ??= sample(scenario.start, scenario.start + 96 * minute, 121, time => visual(gatePosition(scenario, time)));
   }
 
   function setContact(contact) {
