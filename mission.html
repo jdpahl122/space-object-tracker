@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e13">
-  <title>Stormwatch · Orbital Atlas</title>
+  <title>Mission control · Orbital Atlas</title>
   <link rel="stylesheet" href="mission.css">
   <script src="globe.js" defer></script>
   <script src="assets/satellite.min.js" defer></script>
   <script src="tracked-orbits.js" defer></script>
-  <script src="mission.js" defer></script>
+  <script src="mission.js" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -30,8 +30,8 @@
     <div class="mission-header">
       <div>
         <p class="eyebrow">CAMPAIGN <span aria-hidden="true">/</span> EARTH ORBIT</p>
-        <h1>Stormwatch</h1>
-        <p class="mission-summary">Put two weather CubeSats into orbit before the observation deadline.</p>
+        <h1 id="mission-name"></h1>
+        <p id="mission-summary" class="mission-summary"></p>
       </div>
       <button id="brief-button" type="button" class="secondary brief-button" aria-label="Contract brief" aria-haspopup="dialog"><span class="brief-icon" aria-hidden="true">≡</span> <span class="brief-full">Contract brief</span><span class="brief-short" aria-hidden="true">Brief</span></button>
     </div>
@@ -44,8 +44,9 @@
           <canvas id="mission-tracks" aria-hidden="true"></canvas>
           <div class="map-top">
             <div>
-              <h2 id="map-title" class="eyebrow"><span class="live-dot" aria-hidden="true"></span>FLIGHT PATH</h2>
+              <h2 id="map-title" class="eyebrow"><span class="live-dot" aria-hidden="true"></span>TRAFFIC MAP</h2>
               <p id="map-time" class="mono"></p>
+              <p id="traffic-source" class="traffic-source">Loading orbital traffic…</p>
             </div>
             <button class="secondary map-button" type="button" id="data-button" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span> <span>Orbit data</span></button>
           </div>
@@ -54,23 +55,46 @@
             <b id="map-callout-value"></b>
           </div>
         </div>
-        <footer class="map-footer">
+        <div class="map-footer">
           <ul aria-label="Map legend">
-            <li><span class="key key-plan" aria-hidden="true"></span> Mission trajectory</li>
-            <li><span class="key key-debris" aria-hidden="true"></span> Cataloged debris</li>
+            <li><span class="key key-plan" aria-hidden="true"></span> Flight path</li>
+            <li><span class="key key-gate" aria-hidden="true"></span> Deployment gate</li>
+            <li><span class="key key-traffic" aria-hidden="true"></span> Tracked object</li>
+            <li><span class="key key-debris" aria-hidden="true"></span> Selected contact</li>
           </ul>
-          <span class="map-caption">Schematic view</span>
-        </footer>
+          <a class="mobile-plan-link" href="#mission-controls">Flight plan <span aria-hidden="true">↓</span></a>
+        </div>
+        <section class="flight-timeline" aria-labelledby="timeline-title">
+          <div class="timeline-header">
+            <h3 id="timeline-title" class="eyebrow">FLIGHT TIMELINE</h3>
+            <output id="timeline-time" for="preview-time" class="mono"></output>
+          </div>
+          <input id="preview-time" type="range" min="0" value="0" step="1" aria-label="Preview flight time" disabled>
+          <div class="timeline-points" id="timeline-points">
+            <button type="button" data-preview="launch" disabled>Launch</button>
+            <button type="button" data-preview="parking" disabled>Parking orbit</button>
+            <button type="button" data-preview="contact" disabled>Closest pass</button>
+            <button type="button" data-preview="arrival" disabled>Deployment</button>
+          </div>
+        </section>
+        <section class="traffic-report" aria-labelledby="report-title">
+          <div class="timeline-header">
+            <h3 id="report-title" class="eyebrow">CLOSEST PASSES</h3>
+            <span id="screen-count" class="report-count"></span>
+          </div>
+          <p id="report-status" role="status">Waiting for orbital traffic…</p>
+          <ul id="contact-list" class="contact-list"></ul>
+        </section>
       </section>
 
-      <section class="control-card" id="mission-controls" aria-label="Mission controls"></section>
+      <section class="control-card" id="mission-controls" aria-label="Mission controls" tabindex="-1"></section>
     </div>
 
     <section class="journey" aria-labelledby="journey-title">
       <h2 id="journey-title" class="eyebrow">MISSION PROGRESS</h2>
       <ol class="journey-steps" id="journey-steps">
-        <li><span class="step-number">1</span><span><b>Plan</b><small>Pick a launch window</small></span></li>
-        <li><span class="step-number">2</span><span><b>Fly</b><small>Deliver the payload</small></span></li>
+        <li><span class="step-number">1</span><span><b>Plan</b><small>Screen a route</small></span></li>
+        <li><span class="step-number">2</span><span><b>Fly</b><small>Review the final approach</small></span></li>
         <li><span class="step-number">3</span><span><b>Debrief</b><small>Review the outcome</small></span></li>
       </ol>
     </section>
@@ -78,24 +102,16 @@
 
   <dialog id="brief-dialog">
     <div class="dialog-heading"><h2>Contract brief</h2><form method="dialog"><button class="secondary close-button" aria-label="Close contract brief">×</button></form></div>
-    <p>Deliver two weather CubeSats to a 550 km orbit by <strong>30 Nov, 00:20 UTC</strong>. Earlier delivery earns a larger bonus. Late delivery still pays the base award.</p>
-    <dl class="detail-list">
-      <div><dt>Vehicle</dt><dd>Kestrel 1</dd></div>
-      <div><dt>Base award</dt><dd>5,000 cr</dd></div>
-      <div><dt>Best possible bonus</dt><dd>1,200 cr</dd></div>
-    </dl>
-    <p>Stormwatch is a fictional contract inspired by NASA’s award for launching storm-monitoring CubeSats.</p>
-    <a href="https://www.nasa.gov/news-release/nasa-awards-launch-services-task-order-for-tropics-cubesats-mission/" target="_blank" rel="noopener noreferrer">Read the NASA TROPICS award ↗</a>
+    <p id="brief-description"></p>
+    <div id="brief-details"></div>
+    <p id="brief-inspiration"></p>
+    <a id="brief-source" target="_blank" rel="noopener noreferrer"></a>
   </dialog>
 
   <dialog id="data-dialog">
     <div class="dialog-heading"><h2>Orbit data</h2><form method="dialog"><button class="secondary close-button" aria-label="Close orbit data">×</button></form></div>
-    <p>The amber track shows a real cataloged fragment propagated from its dated orbital elements. The green trajectory, approach distances, and mission outcomes are illustrative game data.</p>
-    <dl class="detail-list">
-      <div><dt>Object</dt><dd>FENGYUN 1C DEB</dd></div>
-      <div><dt>NORAD ID</dt><dd>29833</dd></div>
-      <div><dt>Element epoch</dt><dd>29 Nov 2026, 12:53 UTC</dd></div>
-    </dl>
+    <p>The map plots the full catalog snapshot and hides objects behind Earth. Catalog positions use SGP4. Exercise contacts guarantee traffic to practice against, and the training catalog supplies simulated traffic when a snapshot is unavailable. The flight path, deployment gate, and impact odds are part of the game simulation.</p>
+    <div id="orbit-details"></div>
     <a href="https://celestrak.org/NORAD/elements/" target="_blank" rel="noopener noreferrer">Source: CelesTrak GP data ↗</a>
   </dialog>
 </body>

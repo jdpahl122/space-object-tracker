@@ -501,17 +501,8 @@ updateFilters();
 async function loadCatalog() {
   const status = byId("catalog-status");
   try {
-    const response = await fetch("/api/catalog");
-    if (!response.ok) throw new Error("Catalog unavailable");
-    const published = await response.json();
-    if (!/^[a-f0-9]{64}$/.test(published.id) || !Number.isFinite(published.publishedAt)) {
-      throw new Error("Unsupported catalog manifest");
-    }
-    const data = await fetch(published.url);
-    if (!data.ok || !data.body) throw new Error("Snapshot unavailable");
-    const snapshot = await new Response(data.body.pipeThrough(new DecompressionStream("gzip"))).json();
-    if (snapshot.schema !== 1 || !snapshot.objects.length) throw new Error("Unsupported catalog snapshot");
-    const tracked = snapshot.objects.map(trackedOrbits.prepare);
+    const { published, objects } = await trackedOrbits.loadCatalogSnapshot();
+    const tracked = objects.map(trackedOrbits.prepare);
     selected = tracked.find(object => object.id === "25544") ?? tracked[0];
     catalog = tracked;
     manifest = published;

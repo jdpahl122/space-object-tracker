@@ -1,6 +1,6 @@
 # Orbital Atlas: Mission Control — Game Design
 
-Status: draft for review. Nothing here is built yet. The current prototype is the single hardcoded "Stormwatch" contract in `mission.html` / `mission.js`.
+Status: draft for review. Stormwatch now lets players screen and fly a route through the tracked catalog, adjust a parking-orbit coast and avoidance burn, and attempt a timed deployment.
 
 ## 1. Pitch
 
@@ -175,9 +175,9 @@ Constraints to plan around:
 
 ## 12. Milestones
 
-1. **Data-driven refactor:** move sites, contracts and vehicles out of `mission.js` into data files. Keep Stormwatch working.
+1. **Data-driven refactor (complete):** Stormwatch loads its contract, launch site, and vehicle from data files.
 2. **Base picker:** three sites with real latitude limits and launch windows.
-3. **Real conjunction screening:** replace the hardcoded clearance values, in a web worker.
+3. **Conjunction screening (Stormwatch prototype):** a worker screens a simplified flight path against propagated catalog orbits. The exercise adds three simulated encounters and uses a generated training catalog when no snapshot is available. Impact odds and the moving deployment gate are game mechanics.
 4. **Contract board:** four to five contract types, single player, with economy v1.
 5. **Accounts and server resolution:** auth, callable mission resolution, pinned snapshots.
 6. **Shared world:** player debris layer, shell health, sustainability score.

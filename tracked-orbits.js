@@ -13,15 +13,34 @@ const trackedOrbits = (() => {
     };
   }
 
-  function at(object, date) {
-    const state = satellite.propagate(object.record, date);
-    if (!state?.position || !state.velocity) return null;
-    const { x, y, z } = state.position;
+  function visualPoint(x, y, z) {
     const radius = Math.hypot(x, y, z);
     if (!Number.isFinite(radius) || radius < 6300) return null;
     // Expand low orbits and compress distant ones so both remain legible.
     const visualScale = (1.08 + .17 * Math.log1p(Math.max(0, radius - earthRadiusKm) / 350)) / radius;
-    return { point: [y * visualScale, z * visualScale, x * visualScale], state };
+    return [y * visualScale, z * visualScale, x * visualScale];
+  }
+
+  function at(object, date) {
+    const state = satellite.propagate(object.record, date);
+    if (!state?.position || !state.velocity) return null;
+    const { x, y, z } = state.position;
+    const point = visualPoint(x, y, z);
+    return point && { point, state };
+  }
+
+  async function loadCatalogSnapshot(signal) {
+    const response = await fetch("/api/catalog", { signal });
+    if (!response.ok) throw new Error("Catalog unavailable");
+    const published = await response.json();
+    if (!/^[a-f0-9]{64}$/.test(published.id) || !Number.isFinite(published.publishedAt)) {
+      throw new Error("Unsupported catalog manifest");
+    }
+    const data = await fetch(published.url, { signal });
+    if (!data.ok || !data.body) throw new Error("Snapshot unavailable");
+    const snapshot = await new Response(data.body.pipeThrough(new DecompressionStream("gzip"))).json();
+    if (snapshot.schema !== 1 || !snapshot.objects?.length) throw new Error("Unsupported catalog snapshot");
+    return { published, objects: snapshot.objects };
   }
 
   function path(object, time) {
@@ -30,5 +49,5 @@ const trackedOrbits = (() => {
     });
   }
 
-  return { prepare, at, path };
+  return { prepare, at, path, visualPoint, loadCatalogSnapshot };
 })();
