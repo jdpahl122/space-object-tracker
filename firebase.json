@@ -1,0 +1,24 @@
+{
+  "hosting": {
+    "public": ".firebase-public",
+    "predeploy": "npm run build:hosting",
+    "rewrites": [
+      { "source": "/api/catalog", "function": { "functionId": "catalog", "region": "us-central1" } },
+      { "source": "/api/flybys", "function": { "functionId": "flybys", "region": "us-central1" } }
+    ]
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22",
+    "predeploy": "npm --prefix functions run build"
+  },
+  "firestore": { "rules": "firestore.rules" },
+  "storage": { "rules": "storage.rules" },
+  "emulators": {
+    "hosting": { "port": 4173 },
+    "functions": { "port": 5001 },
+    "firestore": { "port": 8080 },
+    "storage": { "port": 9199 },
+    "ui": { "enabled": false }
+  }
+}

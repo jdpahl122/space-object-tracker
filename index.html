@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050910">
+  <title>Orbital Atlas</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="globe.js" defer></script>
+  <script src="assets/satellite.min.js" defer></script>
+  <script src="tracked-orbits.js" defer></script>
+  <script src="flyby-layer.js" defer></script>
+  <script src="atlas.js" defer></script>
+</head>
+<body>
+  <main class="atlas">
+    <header class="brand">
+      <span class="brand-symbol" aria-hidden="true"></span>
+      <h1>Orbital Atlas</h1>
+      <a class="mission-link" href="mission.html">Mission control <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <aside id="filter-panel" class="filters panel" aria-labelledby="filters-heading">
+      <div class="filter-heading">
+        <h2 id="filters-heading">Filters</h2>
+        <span id="result-count" role="status"></span>
+      </div>
+      <form id="filters">
+        <label class="search">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input name="search" type="search" placeholder="Search objects" aria-label="Search objects">
+        </label>
+        <fieldset>
+          <legend>Object type</legend>
+          <div class="type-options" id="type-options"></div>
+        </fieldset>
+        <div id="filter-options"></div>
+      </form>
+      <button class="reset" type="reset" form="filters"><span aria-hidden="true">↺</span> Reset filters</button>
+    </aside>
+
+    <section class="map" aria-label="Orbital map of Earth">
+      <div class="view-toggle" role="group" aria-label="Map view">
+        <button type="button" id="earth-view" aria-pressed="true">Earth</button>
+        <button type="button" id="orbits-view" aria-pressed="false">Orbits</button>
+        <button type="button" id="flybys-view" aria-pressed="false">Flybys</button>
+      </div>
+      <div class="starfield" aria-hidden="true"></div>
+      <div class="stage" id="stage" tabindex="0" role="group" aria-label="3D globe. Drag or use arrow keys to rotate.">
+        <canvas id="globe" aria-hidden="true"></canvas>
+        <canvas id="orbit-paths" aria-hidden="true"></canvas>
+        <div id="markers"></div>
+      </div>
+      <div class="map-controls" role="group" aria-label="Map controls">
+        <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" id="recenter" aria-label="Reset camera" title="Reset camera"><span class="target-icon" aria-hidden="true"></span></button>
+      </div>
+      <p class="empty panel" id="empty" hidden>No objects match these filters.</p>
+      <p class="empty panel" id="globe-error" hidden></p>
+      <div class="map-footer">
+        <ul class="map-legend" aria-label="Object types" id="map-legend"></ul>
+        <p id="catalog-status" class="catalog-status" role="status">Loading catalog…</p>
+        <p id="flyby-legend" class="catalog-status" hidden>Schematic closest-approach distance</p>
+      </div>
+    </section>
+
+    <section id="flyby-card" class="object-card panel" aria-labelledby="flyby-heading" hidden>
+      <h2 id="flyby-heading">Close approaches</h2>
+      <p id="flyby-status" class="detail-note" role="status"></p>
+      <label for="flyby-picker" class="sr-only">Select a close approach</label>
+      <select id="flyby-picker" hidden></select>
+      <dl id="flyby-details" class="flyby-details" hidden>
+        <div><dt>Closest approach (TDB)</dt><dd id="flyby-time"></dd></div>
+        <div><dt>Closest distance</dt><dd id="flyby-distance"></dd></div>
+        <div><dt>Relative speed</dt><dd id="flyby-speed"></dd></div>
+        <div><dt>Diameter</dt><dd id="flyby-size"></dd></div>
+      </dl>
+    </section>
+
+    <section id="object-card" class="object-card panel" aria-labelledby="object-name" hidden>
+      <div class="object-type"><span class="dot" id="object-dot"></span><span id="object-type"></span></div>
+      <h2 id="object-name"></h2>
+      <p id="object-owner"></p>
+      <dl class="metrics">
+        <div><dt>Altitude</dt><dd id="object-altitude"></dd></div>
+        <div><dt>Orbital speed</dt><dd id="object-speed"></dd></div>
+      </dl>
+      <button class="details-button" type="button" id="open-details">Object details <span aria-hidden="true">→</span></button>
+    </section>
+
+    <section class="timeline panel" aria-labelledby="timeline-heading">
+      <div class="clock-heading">
+        <h2 id="timeline-heading">Simulation time</h2>
+        <output id="clock" aria-live="off"></output>
+      </div>
+      <div class="transport" role="group" aria-label="Playback controls">
+        <button type="button" id="play" class="play" aria-label="Play simulation" aria-pressed="false"><span aria-hidden="true">▶</span> Play</button>
+        <button type="button" id="stop" aria-label="Stop simulation" disabled><span aria-hidden="true">■</span> Stop</button>
+        <label class="rate"><span class="sr-only">Playback speed</span><select id="rate"><option value="1">1×</option><option value="60" selected>60×</option><option value="300">300×</option><option value="1200">1,200×</option></select></label>
+      </div>
+      <form id="jump-form">
+        <label class="sr-only" for="jump-time">Jump to time in UTC</label>
+        <input id="jump-time" type="datetime-local" min="1900-01-01T00:00" max="2200-01-01T00:00" required>
+        <button type="submit">Jump to UTC <span aria-hidden="true">↗</span></button>
+      </form>
+    </section>
+  </main>
+
+  <dialog class="panel" id="details">
+    <form method="dialog"><button class="close" aria-label="Close details">×</button></form>
+    <h2 id="detail-name"></h2>
+    <dl id="detail-fields"></dl>
+    <p class="detail-note" id="detail-note">Sample catalog entry with illustrative measurements and orbital positions.</p>
+  </dialog>
+</body>
+</html>

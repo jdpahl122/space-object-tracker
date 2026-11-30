@@ -1,0 +1,13 @@
+{
+  "name": "orbital-atlas",
+  "private": true,
+  "scripts": {
+    "build:hosting": "node scripts/build-hosting.mjs",
+    "build": "npm run build:hosting && npm --prefix functions run build",
+    "emulate": "npm run build && node scripts/emulate.mjs",
+    "import:local": "npm --prefix functions run import:local",
+    "import:flybys": "npm --prefix functions run import:local -- --flybys"
+  },
+  "dependencies": { "satellite.js": "6.0.2" },
+  "devDependencies": { "firebase-tools": "^15.0.0" }
+}

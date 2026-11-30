@@ -1,0 +1,16 @@
+import { copyFile, mkdir } from "node:fs/promises";
+
+const root = new URL("../", import.meta.url);
+const output = new URL(".firebase-public/", root);
+await mkdir(new URL("assets/", output), { recursive: true });
+for (const file of ["index.html", "styles.css", "atlas.js", "globe.js", "tracked-orbits.js", "flyby-layer.js", "mission.html", "mission.css", "mission.js", "assets/earth.jpg"]) {
+  await copyFile(new URL(file, root), new URL(file, output));
+}
+await copyFile(
+  new URL("node_modules/satellite.js/dist/satellite.min.js", root),
+  new URL("assets/satellite.min.js", output),
+);
+await copyFile(
+  new URL("node_modules/satellite.js/LICENSE.md", root),
+  new URL("assets/satellite-license.txt", output),
+);

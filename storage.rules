@@ -1,0 +1,11 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /snapshots/{filename} {
+      allow get: if filename.matches('^[a-f0-9]{64}[.]json[.]gz$');
+    }
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
