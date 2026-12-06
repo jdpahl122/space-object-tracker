@@ -20,6 +20,8 @@ const LOCATION = "us-central1";
 const BUCKET = process.env.ORBITAL_ATLAS_BUCKET ?? "orbital-atlas-tracker.firebasestorage.app";
 const ALLOW_COUNT_DRIFT = process.env.PIPELINE_ALLOW_COUNT_DRIFT === "1";
 const MAX_COUNT_DRIFT = 0.2;
+const GP_REUSE_MS = 2 * 3_600_000;
+const SATCAT_REUSE_MS = 12 * 3_600_000;
 
 const ORIGIN = "https://celestrak.org";
 const SATCAT = { name: "satcat", url: `${ORIGIN}/pub/satcat.csv` };
@@ -70,18 +72,35 @@ function csvHeader(content, name) {
   return columns;
 }
 
+// Newest raw file for this feed whose batch is younger than maxAgeMs, or undefined.
+async function freshRawPull(feed, maxAgeMs) {
+  const [files] = await bucket.getFiles({ prefix: "raw/pipeline/" });
+  const fresh = [];
+  for (const file of files) {
+    const match = file.name.match(/^raw\/pipeline\/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\/(.+)\.csv$/);
+    if (!match || match[7] !== feed.name) continue;
+    const at = Date.parse(`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`);
+    if (Number.isFinite(at) && Date.now() - at <= maxAgeMs) {
+      fresh.push({ file, at, path: file.name, batch: file.name.split("/")[2] });
+    }
+  }
+  return fresh.sort((a, b) => b.at - a.at)[0];
+}
+
 function requireColumns(columns, required, name) {
   const missing = required.filter(column => !columns.includes(column));
   if (missing.length) throw new Error(`${name} is missing columns: ${missing.join(", ")}`);
 }
 
-async function loadLanding(table, pull, truncate) {
-  const [job] = await bq.dataset("source").table(table).createLoadJob(bucket.file(pull.path), {
+// One load job per landing table. BigQuery limits table update operations, so
+// several files load together rather than one job each.
+async function loadLanding(table, pulls) {
+  const [job] = await bq.dataset("source").table(table).createLoadJob(pulls.map(pull => bucket.file(pull.path)), {
     sourceFormat: "CSV",
     skipLeadingRows: 1,
     allowQuotedNewlines: true,
-    writeDisposition: truncate ? "WRITE_TRUNCATE" : "WRITE_APPEND",
-    schema: { fields: pull.columns.map(name => ({ name, type: "STRING" })) },
+    writeDisposition: "WRITE_TRUNCATE",
+    schema: { fields: pulls[0].columns.map(name => ({ name, type: "STRING" })) },
   });
   await job.promise();
 }
@@ -113,14 +132,24 @@ async function main() {
 
   // 1. Extract: pull every feed and keep the raw file in Storage.
   console.log("Extract");
+  // CelesTrak asks clients to download each update only once: GP changes every 2 hours,
+  // SATCAT about daily. Reuse a fresh raw file from Storage instead of downloading again.
   const pulls = [];
   for (const feed of [SATCAT, ...GP_FEEDS]) {
+    const maxAgeMs = feed === SATCAT ? SATCAT_REUSE_MS : GP_REUSE_MS;
+    const fresh = await freshRawPull(feed, maxAgeMs);
+    if (fresh) {
+      const [head] = await fresh.file.download({ start: 0, end: 16383 });
+      pulls.push({ ...feed, path: fresh.path, columns: csvHeader(head, feed.name), batch: fresh.batch, reused: true });
+      console.log(`  ${feed.name}: reused raw file from ${fresh.batch}`);
+      continue;
+    }
     const content = await fetchCsv(feed);
     const columns = csvHeader(content, feed.name);
     const path = `raw/pipeline/${batch}/${feed.name}.csv`;
     await bucket.file(path).save(content, { contentType: "text/csv", resumable: false });
-    pulls.push({ ...feed, path, columns });
-    console.log(`  ${feed.name}: ${(content.length / 1e6).toFixed(2)} MB`);
+    pulls.push({ ...feed, path, columns, batch, reused: false });
+    console.log(`  ${feed.name}: ${(content.length / 1e6).toFixed(2)} MB downloaded`);
   }
   const [satcat, ...gp] = pulls;
   requireColumns(satcat.columns, ["NORAD_CAT_ID", "OBJECT_TYPE"], "satcat");
@@ -131,8 +160,8 @@ async function main() {
 
   // 2. Land: replace the landing tables with this pull.
   console.log("Land");
-  await loadLanding("landing_celestrak_satcat", satcat, true);
-  for (const [index, pull] of gp.entries()) await loadLanding("landing_celestrak_gp", pull, index === 0);
+  await loadLanding("landing_celestrak_satcat", [satcat]);
+  await loadLanding("landing_celestrak_gp", gp);
 
   // 3. Source: append new rows only.
   console.log("Source");

@@ -6,7 +6,7 @@ CREATE OR REPLACE TABLE `{{project}}.gold.tracked_objects` AS
 WITH parsed AS (
   SELECT
     SAFE_CAST(NORAD_CAT_ID AS INT64) AS norad_cat_id,
-    OBJECT_NAME AS gp_name,
+    TRIM(OBJECT_NAME) AS gp_name,
     SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%E*S', EPOCH, 'UTC') AS epoch,
     SAFE_CAST(MEAN_MOTION AS FLOAT64) AS mean_motion,
     SAFE_CAST(ECCENTRICITY AS FLOAT64) AS eccentricity,
@@ -27,10 +27,10 @@ orbits AS (
 satcat AS (
   SELECT
     SAFE_CAST(NORAD_CAT_ID AS INT64) AS norad_cat_id,
-    NULLIF(OBJECT_NAME, '') AS sat_name,
-    NULLIF(OBJECT_TYPE, '') AS object_type,
-    NULLIF(OPS_STATUS_CODE, '') AS ops_status_code,
-    NULLIF(OWNER, '') AS owner,
+    NULLIF(TRIM(OBJECT_NAME), '') AS sat_name,
+    NULLIF(TRIM(OBJECT_TYPE), '') AS object_type,
+    NULLIF(TRIM(OPS_STATUS_CODE), '') AS ops_status_code,
+    NULLIF(TRIM(OWNER), '') AS owner,
     NULLIF(DECAY_DATE, '') AS decay_date,
     NULLIF(ORBIT_CENTER, '') AS orbit_center
   FROM `{{project}}.source.landing_celestrak_satcat`
