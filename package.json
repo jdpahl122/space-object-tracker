@@ -6,8 +6,16 @@
     "build": "npm run build:hosting && npm --prefix functions run build",
     "emulate": "npm run build && node scripts/emulate.mjs",
     "import:local": "npm --prefix functions run import:local",
-    "import:flybys": "npm --prefix functions run import:local -- --flybys"
+    "import:flybys": "npm --prefix functions run import:local -- --flybys",
+    "pipeline": "node pipeline/run.mjs"
   },
-  "dependencies": { "satellite.js": "6.0.2" },
-  "devDependencies": { "firebase-tools": "^15.0.0" }
+  "dependencies": {
+    "@google-cloud/bigquery": "^9.6.1",
+    "@google-cloud/storage": "^9.0.0",
+    "firebase-admin": "^14.5.1",
+    "satellite.js": "6.0.2"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.0.0"
+  }
 }
