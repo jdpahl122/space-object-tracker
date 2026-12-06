@@ -10,6 +10,7 @@ export const refreshCatalog = onSchedule({
   concurrency: 1,
   retryCount: 0,
   timeoutSeconds: 540,
+  memory: "1GiB",
 }, async () => {
   const { publishCatalog } = await import("./catalog.js");
   const manifest = await publishCatalog();
