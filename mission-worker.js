@@ -14,7 +14,9 @@ async function loadTraffic() {
   } catch {
     // The local preview can run with only static files.
   }
-  const epoch = Date.parse(published?.newestEpoch) || published?.publishedAt || Date.UTC(2026, 10, 29);
+  // Some element sets carry epochs after the snapshot was built. Anchor on the newest epoch that has already passed.
+  const epoch = Math.min(Date.parse(published?.newestEpoch), published?.publishedAt ?? Infinity)
+    || published?.publishedAt || Date.UTC(2026, 10, 29);
   const id = published?.id ?? "training-v1";
   const catalog = objects ?? trainingTraffic(makeScenario(id, epoch));
   const candidates = catalog.filter(object => {

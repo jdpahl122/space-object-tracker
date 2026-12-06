@@ -217,14 +217,20 @@ async function main() {
     if (error.code !== 412) throw error;
   }
 
+  const publishedAt = Date.now();
+  const publishedIso = new Date(publishedAt).toISOString();
+  // Some element sets carry epochs after publish time. Keep them out of newestEpoch.
+  const futureEpochs = objects.filter(({ elements }) => elements.EPOCH > publishedIso).length;
+  if (futureEpochs) console.log(`  ${futureEpochs} objects have element epochs after publish time; excluded from newestEpoch`);
   const manifest = {
     id,
     count: objects.length,
     compressedBytes: zipped.length,
-    publishedAt: Date.now(),
+    publishedAt,
     source: "CelesTrak",
     groups: GP_FEEDS.map(feed => feed.name),
-    newestEpoch: objects.reduce((latest, { elements }) => elements.EPOCH > latest ? elements.EPOCH : latest, ""),
+    newestEpoch: objects.reduce((latest, { elements }) =>
+      elements.EPOCH <= publishedIso && elements.EPOCH > latest ? elements.EPOCH : latest, ""),
     rawSources: pulls.map(pull => ({ name: pull.name, url: pull.url, path: pull.path })),
     batch,
     pipeline: "bigquery-elt",
