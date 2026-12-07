@@ -1,6 +1,7 @@
 {
   "name": "orbital-atlas",
   "private": true,
+  "type": "module",
   "scripts": {
     "build:hosting": "node scripts/build-hosting.mjs",
     "build": "npm run build:hosting && npm --prefix functions run build",

@@ -11,6 +11,7 @@
 // probability a roll is compared with, never the roll itself, so replanning cannot re-roll luck.
 
 import { vehicles } from "./mission-data/vehicles.js";
+import { congestionFor } from "./congestion.js";
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -162,9 +163,11 @@ export function costBreakdown(scenarioId, contract, plan) {
   return { items, premium, total: items.reduce((sum, item) => sum + item.amount, 0) };
 }
 
+// Underwriters charge more to insure a flight through a crowded shell. The multiplier comes from the measured
+// density of the shell the contract's orbit sits in (congestion.js).
 export function premiumRate(contract) {
   const base = vehicleOf(contract).unflown ? newVehiclePremiumRate : provenPremiumRate;
-  return base * (1 + 0.5 * (complexity(contract).score - 1));
+  return base * (1 + 0.5 * (complexity(contract).score - 1)) * congestionFor(contract.altitudeKm).premium;
 }
 
 export function insurancePremium(contract, plan) {

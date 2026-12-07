@@ -1,5 +1,6 @@
 import { getContract } from "./mission-data/market-contracts.js";
 import { launchSites } from "./mission-data/sites.js";
+import { congestionFor } from "./congestion.js";
 import {
   costBreakdown, failureEvents, hasRecoveryChoice, incidentDrift, incidentFor, incidentTypes,
   insurancePayout, insuranceTiers, recoveryOptions, riskBreakdown, roll, testCampaigns, defaultChoices,
@@ -216,22 +217,27 @@ export function suggestedLaunch(scenario, plan) {
   return closest;
 }
 
-export function collisionRisk(distanceKm) {
+// Chance a pass at this distance becomes a collision. `multiplier` is the congestion of the shell the flight
+// crosses (congestion.js): the same pass is riskier where more objects share the shell.
+export function collisionRisk(distanceKm, multiplier = 1) {
   if (distanceKm <= 1) return 1;
-  return 0.6 * Math.max(0, (18 - distanceKm) / 17) ** 2;
+  return Math.min(1, 0.6 * Math.max(0, (18 - distanceKm) / 17) ** 2 * multiplier);
 }
 
-export function chanceOfImpact(contacts) {
-  return 1 - contacts.reduce((survival, contact) => survival * (1 - collisionRisk(contact.distanceKm)), 1);
+export function chanceOfImpact(contacts, multiplier = 1) {
+  return 1 - contacts.reduce((survival, contact) => survival * (1 - collisionRisk(contact.distanceKm, multiplier)), 1);
 }
+
+export const shellMultiplier = contract => congestionFor(contract.altitudeKm).collision;
 
 // The first thing that goes wrong between two moments, or undefined. Collisions come from screened contacts.
 // Vehicle failures come from the scenario's seeded rolls, so replanning never re-rolls luck.
 export function firstEvent(scenario, plan, contacts, from, until) {
   const contract = getContract(scenario.contractId);
   const flight = flightPlan(scenario, plan);
+  const multiplier = shellMultiplier(contract);
   const collisions = contacts.filter(contact => contact.time >= from && contact.time <= until
-    && roll(`${scenario.id}:${plan.siteId}:${plan.launchMinute}:${contact.id}`) < collisionRisk(contact.distanceKm))
+    && roll(`${scenario.id}:${plan.siteId}:${plan.launchMinute}:${contact.id}`) < collisionRisk(contact.distanceKm, multiplier))
     .map(contact => ({ kind: "collision", time: contact.time, contact }));
   const failures = failureEvents(scenario.id, contract, plan, flight, ascentMinutes * minute, flight.risks)
     .filter(event => event.time >= from && event.time <= until);

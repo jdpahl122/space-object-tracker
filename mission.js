@@ -2,8 +2,10 @@ import { launchSites } from "./mission-data/sites.js";
 import { vehicles } from "./mission-data/vehicles.js";
 import {
   burns, chanceOfImpact, collisionRisk, directInclination, firstEvent, flightPlan, gateToleranceSeconds, getContract,
-  initialPlan, maxCoastMinutes, minute, suggestedLaunch, validAttempt, validPlan,
+  initialPlan, maxCoastMinutes, minute, shellMultiplier, suggestedLaunch, validAttempt, validPlan,
 } from "./mission-flight.js";
+import { congestionFor, profile } from "./congestion.js";
+import { loadSky } from "./sky.js";
 import {
   complexity, hasRecoveryChoice, incidentChance, incidentTypes, insuranceTiers, premiumRate, recoveryOptions, testCampaigns,
 } from "./mission-risk.js";
@@ -165,7 +167,17 @@ function renderProgramChoices() {
       [id, option.label, id === "expend" ? `+${usd(vehicle.expendExtraUsd)} · safer insertion` : "No extra cost"])) : "")
     + choiceGroup("insurance", "Insurance", Object.entries(insuranceTiers).map(([id, tier]) =>
       [id, tier.label, tier.coverage ? `${usd(Math.round(award * tier.coverage * rate))} premium` : "No premium"]))
-    + '<div class="burn-note" id="program-note"></div>';
+    + '<div class="burn-note" id="program-note"></div>'
+    + `<div class="burn-note" id="congestion-note">${congestionNote()}</div>`;
+}
+
+// What the shell this orbit sits in does to the odds and the premium.
+function congestionNote() {
+  const crowd = congestionFor(contract.altitudeKm);
+  if (!crowd.shell) return "";
+  return `This orbit is in the ${crowd.label} shell, which holds about ${Math.round(crowd.shell.count).toLocaleString("en-US")} tracked objects. `
+    + `That is ${crowd.factor >= 10 ? Math.round(crowd.factor) : crowd.factor.toFixed(1)}× the reference density, so close passes are ${crowd.collision.toFixed(1)}× as likely to hit `
+    + `and insurance costs ${crowd.premium.toFixed(1)}× as much.`;
 }
 
 function renderInputs() {
@@ -239,7 +251,7 @@ function renderReadout() {
   const drift = offset === 0 ? "Centered on the gate" : `${labelDuration(Math.abs(offset))} ${offset > 0 ? "ahead of" : "behind"} the gate`;
   const pastParking = contact => contact.time > flight.parking;
   const risk = phase === "parking" && screening
-    ? chanceOfImpact(screening.hazardous.filter(pastParking)) : screening?.risk;
+    ? chanceOfImpact(screening.hazardous.filter(pastParking), shellMultiplier(contract)) : screening?.risk;
   const closest = phase === "parking"
     ? screening?.contacts.find(pastParking) ?? screening?.hazardous.find(pastParking) : screening?.contacts[0];
   const deadline = scenario.windows[plan.siteId].center + contract.deadlineMinutes * minute;
@@ -389,7 +401,7 @@ function renderPreview() {
   const callout = byId("map-callout");
   callout.hidden = !contact;
   if (contact) {
-    callout.classList.toggle("warning", collisionRisk(contact.distanceKm) > 0);
+    callout.classList.toggle("warning", collisionRisk(contact.distanceKm, shellMultiplier(contract)) > 0);
     byId("map-callout-label").textContent = `${contact.id} · ${elapsed(contact.time, flight)}`;
     byId("map-callout-value").textContent = labelDistance(contact.distanceKm);
   }
@@ -414,7 +426,7 @@ function renderReport() {
     name.textContent = contact.object.name;
     metadata.textContent = `${elapsed(contact.time, flight)} · ${contact.object.type ?? "Unknown"}`;
     distance.textContent = labelDistance(contact.distanceKm);
-    if (collisionRisk(contact.distanceKm)) distance.classList.add("warning");
+    if (collisionRisk(contact.distanceKm, shellMultiplier(contract))) distance.classList.add("warning");
     control.append(name, distance, metadata);
     item.append(control);
     report.append(item);
@@ -533,7 +545,7 @@ function openNextFlight() {
   renderControls();
   renderProgress();
   renderReport();
-  worker.postMessage({ type: "start", attempt, contractId: contract.id });
+  worker.postMessage({ type: "start", attempt, contractId: contract.id, shells: profile() });
 }
 
 function receiveWorker({ data }) {
@@ -666,7 +678,10 @@ try {
   worker = new Worker("./mission-worker.js");
   worker.addEventListener("message", receiveWorker);
   worker.addEventListener("error", screeningFailed);
-  worker.postMessage({ type: "start", attempt, contractId: contract.id });
+  // Load the live shell densities first so the odds and premiums shown here match the ones the worker uses.
+  await loadSky();
+  renderControls();
+  worker.postMessage({ type: "start", attempt, contractId: contract.id, shells: profile() });
 } catch {
   screeningFailed();
 }

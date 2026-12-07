@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <title>Workshop · Orbital Atlas</title>
+  <link rel="stylesheet" href="mission.css">
+  <script src="workshop.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="wordmark" aria-label="Orbital Atlas home"><span class="orbit-mark" aria-hidden="true"></span>Orbital<span>Atlas</span></a>
+      <nav aria-label="Orbital Atlas" class="topnav">
+        <a href="contracts.html">Contract board</a>
+        <a href="workshop.html" aria-current="page">Workshop</a>
+        <a href="./">Explore atlas <span aria-hidden="true">↗</span></a>
+      </nav>
+      <div class="account" aria-label="Company progress">
+        <span class="credits"><span class="credit-icon" aria-hidden="true">◇</span> <strong id="wallet">$30M</strong> <span>cash</span></span>
+        <span class="rank">Reputation <strong id="rank">0</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="mission-header">
+      <div>
+        <p class="eyebrow">COMPANY <span aria-hidden="true">/</span> WORKSHOP</p>
+        <h1>Servicer workshop</h1>
+        <p class="mission-summary">Cleaning up orbit takes four skills. You start with the ability to fly out and look. Every level you buy after that is a research bill, and it makes the servicer you build heavier and more expensive to launch.</p>
+      </div>
+      <a class="secondary link-button" href="contracts.html">Contract board</a>
+    </div>
+
+    <p id="workshop-status" class="panel-event" role="status" hidden></p>
+
+    <section class="board-section" aria-labelledby="tracks-title">
+      <h2 id="tracks-title" class="eyebrow">CAPABILITIES</h2>
+      <div id="tracks" class="track-grid"></div>
+    </section>
+
+    <section class="board-section" aria-labelledby="blueprint-title">
+      <h2 id="blueprint-title" class="eyebrow">YOUR SERVICER TODAY</h2>
+      <p class="section-note">Each flight builds a servicer from the levels you own. Extra gear is added at the planner, one flight at a time.</p>
+      <div id="blueprint" class="blueprint"></div>
+    </section>
+
+    <section class="board-section" aria-labelledby="readiness-title">
+      <h2 id="readiness-title" class="eyebrow">WHAT EACH CLEANUP CONTRACT NEEDS</h2>
+      <p id="readiness-note" class="section-note">Loading the live sky…</p>
+      <table id="readiness" class="history-table needs-table" hidden>
+        <thead><tr><th>Contract</th><th>Maneuvering</th><th>Rendezvous</th><th>Capture</th><th>Reentry</th></tr></thead>
+        <tbody id="readiness-body"></tbody>
+      </table>
+    </section>
+
+    <section class="board-section" aria-labelledby="removed-title">
+      <h2 id="removed-title" class="eyebrow">DEBRIS YOU HAVE BROUGHT DOWN</h2>
+      <p id="removed-empty" class="section-note">Nothing yet. Finish a capture and deorbit contract to take real debris out of orbit.</p>
+      <ul id="removed-list" class="not-priced" hidden></ul>
+    </section>
+  </main>
+</body>
+</html>

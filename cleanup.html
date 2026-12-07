@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <title>Cleanup mission · Orbital Atlas</title>
+  <link rel="stylesheet" href="mission.css">
+  <script src="cleanup.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="wordmark" aria-label="Orbital Atlas home"><span class="orbit-mark" aria-hidden="true"></span>Orbital<span>Atlas</span></a>
+      <nav aria-label="Orbital Atlas" class="topnav">
+        <a href="contracts.html" aria-current="page">Contract board</a>
+        <a href="workshop.html">Workshop</a>
+        <a href="./">Explore atlas <span aria-hidden="true">↗</span></a>
+      </nav>
+      <div class="account" aria-label="Company progress">
+        <span class="credits"><span class="credit-icon" aria-hidden="true">◇</span> <strong id="wallet">$30M</strong> <span>cash</span></span>
+        <span class="rank">Reputation <strong id="rank">0</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="mission-header">
+      <div>
+        <p class="eyebrow" id="mission-eyebrow">CLEANUP</p>
+        <h1 id="mission-name"></h1>
+        <p id="mission-summary" class="mission-summary"></p>
+      </div>
+      <button id="brief-button" type="button" class="secondary brief-button" aria-label="Contract brief" aria-haspopup="dialog"><span class="brief-icon" aria-hidden="true">≡</span> <span class="brief-full">Contract brief</span><span class="brief-short" aria-hidden="true">Brief</span></button>
+    </div>
+
+    <div class="mission-grid">
+      <div class="info-stack">
+        <section class="map-card info-card" aria-labelledby="targets-title">
+          <div class="info-heading"><h2 id="targets-title" class="eyebrow">TARGETS</h2><span id="sky-source" class="traffic-source">Loading the live sky…</span></div>
+          <div id="targets" class="target-list"></div>
+        </section>
+        <section class="map-card info-card" id="checks-card" aria-labelledby="checks-title">
+          <div class="info-heading"><h2 id="checks-title" class="eyebrow">CAN YOUR SERVICER DO IT?</h2></div>
+          <div id="checks"></div>
+        </section>
+        <section class="map-card info-card" aria-labelledby="congestion-title">
+          <div class="info-heading"><h2 id="congestion-title" class="eyebrow">CONGESTION AT THE TARGET</h2></div>
+          <div id="congestion"></div>
+        </section>
+        <section class="map-card info-card" aria-labelledby="stages-title">
+          <div class="info-heading"><h2 id="stages-title" class="eyebrow">MISSION STAGES</h2><span id="stages-note" class="report-count"></span></div>
+          <ol id="stages" class="stage-list"></ol>
+        </section>
+      </div>
+
+      <section class="control-card" id="mission-controls" aria-label="Mission controls" tabindex="-1"></section>
+    </div>
+
+    <section class="journey" aria-labelledby="journey-title">
+      <h2 id="journey-title" class="eyebrow">MISSION PROGRESS</h2>
+      <ol class="journey-steps" id="journey-steps">
+        <li><span class="step-number">1</span><span><b>Plan</b><small>Build and choose</small></span></li>
+        <li><span class="step-number">2</span><span><b>Fly</b><small>Stage by stage</small></span></li>
+        <li><span class="step-number">3</span><span><b>Debrief</b><small>Payment and reputation</small></span></li>
+      </ol>
+    </section>
+  </main>
+
+  <dialog id="brief-dialog">
+    <div class="dialog-heading"><h2>Contract brief</h2><form method="dialog"><button class="secondary close-button" aria-label="Close contract brief">×</button></form></div>
+    <p id="brief-description"></p>
+    <div id="brief-details"></div>
+    <h3 class="eyebrow">HOW THESE NUMBERS ARE SET</h3>
+    <ul id="brief-notes" class="brief-list"></ul>
+    <h3 class="eyebrow">SOURCES</h3>
+    <ul id="brief-sources" class="brief-list"></ul>
+  </dialog>
+</body>
+</html>

@@ -269,7 +269,7 @@ dialog { overflow-y: auto; }
   .mission-header { display: block; position: relative; margin-bottom: 14px; }
   h1 { font-size: clamp(34px, 12vw, 47px); }
   .mission-summary { max-width: 360px; font-size: 13px; }
-  .brief-button { position: absolute; right: 0; top: 17px; min-height: 44px; }
+  .brief-button { position: static; margin-top: 12px; min-height: 44px; }
   .brief-full { display: none; }
   .brief-short { display: inline; }
   .mission-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -306,3 +306,84 @@ dialog { overflow-y: auto; }
   .journey-steps li + li { padding-left: 5px; }
   .journey-steps b { font-size: 12px; }
 }
+
+/* Debris cleanup, workshop and board additions */
+.board-heading { margin: 26px 0 10px; }
+.board-section .board-heading { margin-top: 0; }
+.award-original { color: var(--muted); font: 12px var(--mono); }
+.hint { padding: 9px 11px; border: 1px solid #3b4a34; border-radius: 7px; background: #1a2119; color: #c9de9a; font-size: 12px; line-height: 1.45; }
+.tally { margin-top: 8px; color: var(--lime); }
+.contract-lock.good, .section-note.good { color: var(--lime); }
+.section-note.warning { color: var(--amber); }
+.section-note a, .contract-lock a { color: var(--cyan); }
+.control-card a.primary, .contract-card a.primary { text-decoration: none; }
+.link-button-primary { margin-top: 18px; }
+
+.track-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.track-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.track-card h3 { font-size: 21px; line-height: 1.2; letter-spacing: -.03em; font-weight: 660; }
+.level-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.level-steps li { display: flex; align-items: center; gap: 9px; color: var(--quiet); font-size: 12px; }
+.step-dot { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border: 1px solid #3a4655; border-radius: 50%; font: 600 10px var(--mono); }
+.level-steps .owned { color: var(--text); }
+.level-steps .owned .step-dot { background: var(--lime); border-color: var(--lime); color: #19220d; }
+.level-steps .next { color: var(--muted); }
+.level-steps .next .step-dot { border-color: var(--amber); color: var(--amber); }
+.track-current { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.track-current strong { color: var(--text); font-weight: 600; }
+.track-effect { color: var(--lime); font: 12px var(--mono); }
+.upgrade-box { display: grid; gap: 10px; padding: 13px; border: 1px solid #2b3340; border-radius: 9px; background: #151b24; }
+.upgrade-box h4 { margin: 0; font-size: 14px; }
+.upgrade-box p { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.upgrade-stats { display: grid; margin: 0; }
+.upgrade-stats div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.upgrade-stats dt { color: var(--muted); }
+.upgrade-stats dd { margin: 0; text-align: right; font-family: var(--mono); }
+.blueprint-metrics { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.gear-title { margin: 16px 0 8px; }
+.gear-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.gear-list strong { color: var(--text); }
+.needs-table td small { display: block; margin-top: 2px; color: var(--quiet); }
+.needs-table th, .needs-table td { white-space: nowrap; }
+.needs-table td:first-child { white-space: normal; }
+.needs-table { max-width: 940px; }
+
+.info-stack { display: grid; gap: 16px; min-width: 0; }
+.info-card { padding: 15px 18px 18px; }
+.info-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.info-card .traffic-source { margin: 0; }
+.target-list { display: grid; gap: 14px; }
+.target-card + .target-card { padding-top: 14px; border-top: 1px solid var(--line); }
+.target-card h3 { font-size: 19px; letter-spacing: -.03em; font-weight: 650; }
+.badge-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.target-note { margin-top: 9px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.checks-table { max-width: none; margin-top: 8px; }
+.checks-table .fix-row td { padding-top: 0; color: var(--muted); font-size: 12px; }
+.checks-table .fix-row a { color: var(--cyan); }
+.congestion-block + .congestion-block { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.congestion-block h3 { font-size: 14px; margin-bottom: 6px; }
+.shell-lines { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
+.shell-line { display: grid; grid-template-columns: 96px minmax(0, 1fr) 46px; align-items: center; gap: 8px; padding: 2px 5px; border-radius: 4px; color: var(--muted); font: 11px var(--mono); }
+.shell-line.here { color: var(--text); background: #ffc47720; outline: 1px solid var(--amber); }
+.shell-fill { display: block; height: 7px; border-radius: 2px; }
+.shell-count { text-align: right; }
+.stage-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.stage-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.stage-item:last-child { border-bottom: 0; }
+.stage-item small { display: block; margin-top: 2px; color: var(--quiet); font-size: 11px; line-height: 1.4; }
+.stage-mark { color: var(--quiet); font-family: var(--mono); }
+.stage-item.ok .stage-mark { color: var(--lime); }
+.stage-item.failed .stage-mark, .stage-item.failed strong { color: var(--red); }
+.stage-item.active .stage-mark { color: var(--amber); }
+.stage-item.skipped { opacity: .5; }
+.stage-risk { color: var(--muted); font: 12px var(--mono); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 720px) {
+  .track-grid { grid-template-columns: minmax(0, 1fr); }
+  .mission-grid > .control-card { order: -1; }
+  .info-card { padding: 13px; }
+  .shell-line { grid-template-columns: 86px minmax(0, 1fr) 40px; }
+  .needs-table { display: block; overflow-x: auto; }
+}
+.primary:disabled { background: #2a313c; color: var(--muted); cursor: not-allowed; opacity: 1; }

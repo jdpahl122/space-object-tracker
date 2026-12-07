@@ -1,6 +1,7 @@
 importScripts("./assets/satellite.min.js", "./tracked-orbits.js");
 
 const flightModule = import("./mission-flight.js");
+const congestionModule = import("./congestion.js");
 const frameCache = new Map();
 let context;
 
@@ -98,7 +99,7 @@ function refine(entry, estimate, plan, flight, circularPosition, vehiclePosition
 }
 
 async function screen(plan) {
-  const { screenStep, flightPlan, circularPosition, vehiclePosition, chanceOfImpact } = await flightModule;
+  const { screenStep, flightPlan, circularPosition, vehiclePosition, chanceOfImpact, shellMultiplier, getContract } = await flightModule;
   const { scenario, objects } = context;
   const flight = flightPlan(scenario, plan);
   const distances = new Float64Array(objects.length).fill(Infinity);
@@ -140,7 +141,7 @@ async function screen(plan) {
   return {
     contacts: contacts.slice(0, 4),
     hazardous: contacts.filter(contact => contact.distanceKm < 18),
-    risk: chanceOfImpact(contacts),
+    risk: chanceOfImpact(contacts, shellMultiplier(getContract(scenario.contractId))),
   };
 }
 
@@ -149,6 +150,8 @@ self.onmessage = async ({ data }) => {
   try {
     const source = await (traffic ??= loadTraffic());
     if (data.type === "start") {
+      // The page sends the congestion profile it loaded, so both threads price the same sky.
+      if (Array.isArray(data.shells) && data.shells.length) (await congestionModule).setProfile(data.shells);
       await startFlight(source, data.attempt, data.contractId);
     } else if (data.type === "screen") {
       const { validPlan } = await flightModule;

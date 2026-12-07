@@ -14,6 +14,7 @@
       <a href="./" class="wordmark" aria-label="Orbital Atlas home"><span class="orbit-mark" aria-hidden="true"></span>Orbital<span>Atlas</span></a>
       <nav aria-label="Orbital Atlas" class="topnav">
         <a href="contracts.html" aria-current="page">Contract board</a>
+        <a href="workshop.html">Workshop</a>
         <a href="./">Explore atlas <span aria-hidden="true">↗</span></a>
       </nav>
       <div class="account" aria-label="Company progress">
@@ -27,8 +28,8 @@
     <div class="mission-header">
       <div>
         <p class="eyebrow">CONTRACT <span aria-hidden="true">/</span> BOARD</p>
-        <h1>Real launches</h1>
-        <p class="mission-summary">Each contract is a real NASA or commercial launch deal. Awards come from public sources, and the flight is simulated on live orbital traffic. Costs and risks are estimates built from public figures.</p>
+        <h1>Real contracts</h1>
+        <p class="mission-summary">Launch contracts and debris cleanup contracts, drawn from real NASA, ESA, JAXA and commercial deals. Awards come from public sources, and flights are simulated on live orbital traffic. Costs and risks are estimates built from public figures.</p>
       </div>
       <div class="company-controls">
         <button type="button" class="secondary" id="new-career">New career</button>
@@ -41,7 +42,16 @@
       <p>Your company can't afford the cheapest flight on the board. Start a new career to try again.</p>
     </div>
 
-    <section id="board" class="board-grid" aria-label="Contracts"></section>
+    <h2 id="launch-title" class="eyebrow board-heading">LAUNCH CONTRACTS</h2>
+    <section id="board" class="board-grid" aria-labelledby="launch-title"></section>
+
+    <section class="board-section" aria-labelledby="cleanup-title">
+      <h2 id="cleanup-title" class="eyebrow board-heading">DEBRIS CLEANUP</h2>
+      <p class="section-note">You start able to inspect debris from a distance. Capturing and removing it takes capabilities you buy in the <a href="workshop.html">workshop</a>. Targets are real objects from the live catalog, and busy orbits raise both the collision odds and the insurance premium.</p>
+      <p id="removed-tally" class="section-note tally" hidden></p>
+      <p id="cleanup-loading" class="section-note" role="status">Loading the live sky…</p>
+      <div id="cleanup-board" class="board-grid" aria-labelledby="cleanup-title"></div>
+    </section>
 
     <section class="board-section" aria-labelledby="history-title">
       <h2 id="history-title" class="eyebrow">FLIGHT HISTORY</h2>

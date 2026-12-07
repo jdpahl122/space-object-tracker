@@ -204,7 +204,7 @@ const drawGlobe = createGlobe(globeCanvas, message => {
 });
 globeCanvas.addEventListener("texture-ready", requestDraw);
 const initialView = { yaw: radians(3), pitch: radians(18), zoom: 1 };
-const view = { ...initialView, orbits: false, flybys: false };
+const view = { ...initialView, orbits: false, flybys: false, congestion: false };
 const zoomIn = byId("zoom-in");
 const zoomOut = byId("zoom-out");
 let simulationTime = sampleEpoch;
@@ -350,6 +350,7 @@ function render(frameTime) {
     context.stroke();
   }
 
+  if (view.congestion) drawShellBands(centerX, centerY, radius);
   if (manifest) drawTracked(project, width, height, date, spin, frameTime);
   else for (const object of catalog) {
     if (!filtered.includes(object)) {
@@ -374,20 +375,26 @@ function drawTracked(project, width, height, date, spin, frameTime) {
     for (const object of filtered) object.point = trackedOrbits.at(object, date)?.point;
   }
   clickablePoints = [];
-  const pointsByType = new Map(Object.keys(typeColors).map(type => [type, []]));
+  const heat = view.congestion && congestion;
+  const pointsByType = new Map((heat ? heatColors.map((_, index) => index).concat("shell", "other") : Object.keys(typeColors)).map(type => [type, []]));
+  const active = heat ? activeShell() : null;
   for (const object of filtered) {
     if (object === selected || !object.point) continue;
     const screen = project(object.point);
     if (screen.occluded || screen.x < 0 || screen.y < 0 || screen.x >= width || screen.y >= height) continue;
     const point = { ...screen, object };
     clickablePoints.push(point);
-    pointsByType.get(object.type).push(point);
+    if (!heat) pointsByType.get(object.type).push(point);
+    else if (active !== null) pointsByType.get(crossesShell(object, active) ? "shell" : "other").push(point);
+    else pointsByType.get(object.heatBin ?? 0).push(point);
   }
   context.globalAlpha = filtered.length > 4000 ? .55 : .85;
   for (const [type, points] of pointsByType) {
-    context.fillStyle = typeColors[type];
+    context.globalAlpha = type === "other" ? .12 : heat ? .9 : filtered.length > 4000 ? .55 : .85;
+    context.fillStyle = heat ? (type === "shell" ? "#ffc453" : type === "other" ? "#8397b4" : heatColors[type]) : typeColors[type];
+    const size = heat && (type === "shell" || type >= 5) ? 3 : 2;
     context.beginPath();
-    for (const { x, y } of points) context.rect(x - 1, y - 1, 2, 2);
+    for (const { x, y } of points) context.rect(x - size / 2, y - size / 2, size, size);
     context.fill();
   }
   context.globalAlpha = 1;
@@ -476,12 +483,16 @@ byId("recenter").addEventListener("click", () => {
 function setView(mode) {
   view.orbits = mode === "orbits";
   view.flybys = mode === "flybys";
-  for (const option of ["earth", "orbits", "flybys"]) {
+  view.congestion = mode === "congestion";
+  for (const option of ["earth", "orbits", "flybys", "congestion"]) {
     byId(option + "-view").setAttribute("aria-pressed", option === mode);
   }
-  byId("filter-panel").hidden = view.flybys;
+  byId("filter-panel").hidden = view.flybys || view.congestion;
+  byId("congestion-panel").hidden = !view.congestion;
+  byId("heat-legend").hidden = !view.congestion;
+  if (view.congestion) renderCongestion();
   byId("flyby-card").hidden = !view.flybys;
-  byId("map-legend").hidden = view.flybys;
+  byId("map-legend").hidden = view.flybys || view.congestion;
   byId("catalog-status").hidden = view.flybys;
   byId("flyby-legend").hidden = !view.flybys;
   markerLayer.hidden = view.flybys;
@@ -490,7 +501,7 @@ function setView(mode) {
   if (view.flybys) flybyLayer.open(requestDraw);
   requestDraw();
 }
-for (const mode of ["earth", "orbits", "flybys"]) {
+for (const mode of ["earth", "orbits", "flybys", "congestion"]) {
   byId(mode + "-view").addEventListener("click", () => setView(mode));
 }
 new ResizeObserver(requestDraw).observe(stage);
@@ -506,6 +517,7 @@ async function loadCatalog() {
     selected = tracked.find(object => object.id === "25544") ?? tracked[0];
     catalog = tracked;
     manifest = published;
+    prepareCongestion(objects, tracked);
     markerLayer.replaceChildren(liveMarker);
     simulationTime = published.publishedAt;
     lastClockSecond = null;
@@ -516,7 +528,161 @@ async function loadCatalog() {
   } catch (error) {
     console.warn("Orbital Atlas is showing its sample catalog.", error);
     status.textContent = "Sample catalog · live snapshot unavailable";
+    useBuiltInShells();
   }
+}
+
+
+// ---- Congestion view ----
+
+const heatColors = ["#3b6fb0", "#3f9fd0", "#4de4fd", "#a8f07c", "#ffe36e", "#ffb347", "#ff8a3c", "#ff4d4d"];
+const shellMath = import("./congestion.js");
+let congestion = null;
+let selectedShell = null;
+let hoveredShell = null;
+const visualShellRadius = altitudeKm => 1.08 + .17 * Math.log1p(altitudeKm / 350);
+const activeShell = () => hoveredShell ?? selectedShell;
+const crossesShell = (object, index) => {
+  const shell = congestion.shells[index];
+  return object.perigeeKm <= shell.maxKm && object.apogeeKm >= shell.minKm;
+};
+const heatLevel = density => Math.max(0, Math.min(1, Math.log10(Math.max(density, 1e-10) / 1e-9) / 2.6));
+const heatBin = density => Math.min(heatColors.length - 1, Math.floor(heatLevel(density) * heatColors.length));
+
+async function prepareCongestion(raw, tracked) {
+  const math = await shellMath;
+  const shells = math.computeShells(raw);
+  for (const object of tracked) {
+    const orbit = math.orbitSummary(object.elements);
+    object.perigeeKm = orbit.perigeeKm;
+    object.apogeeKm = orbit.apogeeKm;
+    object.heatBin = heatBin(shells[Math.max(0, math.shellIndex(object.altitude))]?.density ?? 0);
+  }
+  congestion = { math, shells, count: raw.length, source: "Live catalog" };
+  renderCongestion();
+  requestDraw();
+}
+
+async function useBuiltInShells() {
+  const math = await shellMath;
+  const shells = math.profile();
+  congestion = { math, shells, count: Math.round(shells.reduce((sum, shell) => sum + shell.count, 0)), source: "Built-in snapshot" };
+  renderCongestion();
+}
+
+function drawShellBands(centerX, centerY, radius) {
+  if (!congestion) return;
+  const active = activeShell();
+  const draw = (index, fill, stroke, dash = []) => {
+    const shell = congestion.shells[index];
+    const outer = radius * visualShellRadius(shell.maxKm);
+    const inner = radius * visualShellRadius(shell.minKm);
+    context.beginPath();
+    context.arc(centerX, centerY, outer, 0, fullTurn);
+    context.arc(centerX, centerY, inner, 0, fullTurn, true);
+    context.fillStyle = fill;
+    context.fill("evenodd");
+    context.setLineDash(dash);
+    context.lineWidth = 1;
+    context.strokeStyle = stroke;
+    for (const edge of [outer, inner]) {
+      context.beginPath();
+      context.arc(centerX, centerY, edge, 0, fullTurn);
+      context.stroke();
+    }
+    context.setLineDash([]);
+  };
+  if (active !== null) draw(active, "#ffc45324", "#ffc453cc");
+  else for (const { index } of congestion.math.busiest(congestion.shells, 3)) draw(index, "#ff4d4d17", "#ff4d4d99", [5, 5]);
+}
+
+const number = new Intl.NumberFormat("en-US");
+function renderCongestion() {
+  const shells = congestion?.shells ?? null;
+  const note = byId("congestion-note");
+  const list = byId("shell-list");
+  if (!shells) {
+    byId("congestion-count").textContent = "";
+    byId("congestion-lead").textContent = "Congestion is measured from the live catalog, which is still loading.";
+    list.replaceChildren();
+    byId("shell-detail").replaceChildren();
+    note.textContent = "";
+    return;
+  }
+  const { math } = congestion;
+  const total = shells.reduce((sum, shell) => sum + shell.count, 0);
+  const top = math.busiest(shells, 3);
+  const topShare = top.reduce((sum, { shell }) => sum + shell.count, 0) / total;
+  byId("congestion-count").textContent = number.format(congestion.count) + " objects";
+  const lead = byId("congestion-lead");
+  lead.replaceChildren();
+  const strong = text => Object.assign(document.createElement("b"), { textContent: text });
+  lead.append("The busiest shell, ", strong(top[0].shell.minKm + "–" + top[0].shell.maxKm + " km"), ", holds about ",
+    strong(number.format(Math.round(top[0].shell.count))), " tracked objects. The three busiest shells hold ",
+    strong(Math.round(topShare * 100) + "%"), " of everything in orbit up to 2,000 km.");
+  const peak = Math.max(...shells.map(shell => shell.density));
+  const rows = [...shells.keys()].reverse().map(index => {
+    const shell = shells[index];
+    const item = make("li");
+    const row = make("button");
+    row.type = "button";
+    row.className = "shell-row";
+    row.dataset.shell = index;
+    row.setAttribute("aria-pressed", String(selectedShell === index));
+    row.setAttribute("aria-label", `${shell.minKm} to ${shell.maxKm} kilometers, about ${Math.round(shell.count)} objects`);
+    const bar = make("span");
+    bar.className = "shell-bar";
+    bar.style.width = Math.max(1, Math.sqrt(shell.density / peak) * 100) + "%";
+    bar.style.setProperty("--heat", heatColors[heatBin(shell.density)]);
+    const barCell = make("span");
+    barCell.append(bar);
+    row.append(make("span", shell.minKm + "–" + shell.maxKm), barCell, Object.assign(make("span"), { className: "shell-count", textContent: number.format(Math.round(shell.count)) }));
+    row.addEventListener("click", () => { selectedShell = selectedShell === index ? null : index; renderCongestion(); requestDraw(); });
+    row.addEventListener("pointerenter", () => { hoveredShell = index; renderShellDetail(); requestDraw(); });
+    row.addEventListener("pointerleave", () => { hoveredShell = null; renderShellDetail(); requestDraw(); });
+    row.addEventListener("focus", () => { hoveredShell = index; renderShellDetail(); requestDraw(); });
+    row.addEventListener("blur", () => { hoveredShell = null; renderShellDetail(); requestDraw(); });
+    item.append(row);
+    return item;
+  });
+  const scroll = list.scrollTop;
+  list.replaceChildren(...rows);
+  list.scrollTop = scroll;
+  note.textContent = "Counts weight each object by the time it spends in the shell, so an elliptical orbit counts in every shell it crosses. " +
+    "They cover the " + number.format(congestion.count) + " objects in this catalog, not every fragment that exists.";
+  renderShellDetail();
+}
+
+function renderShellDetail() {
+  const detail = byId("shell-detail");
+  detail.replaceChildren();
+  const index = activeShell();
+  if (!congestion || index === null) {
+    detail.append(Object.assign(make("p"), { textContent: "Select a shell to see who is in it and to isolate its objects on the globe. Hover a shell to preview it." }));
+    return;
+  }
+  const { math, shells } = congestion;
+  const shell = shells[index];
+  const crowd = math.congestionAt(shells, shell.minKm + 1);
+  const heading = make("h3", `${shell.minKm}–${shell.maxKm} km`);
+  const rows = [
+    ["Tracked objects", number.format(Math.round(shell.count))],
+    ["Satellites", number.format(Math.round(shell.byType.Satellite))],
+    ["Debris and rocket bodies", number.format(Math.round(shell.byType.Debris + shell.byType["Rocket body"]))],
+    ["Density", (shell.density * 1e6).toFixed(shell.density * 1e6 < 10 ? 2 : 0) + " per million km³"],
+    ["Odds a 10 m² satellite is hit in a year", crowd.yearlyOdds > 0 ? "1 in " + number.format(Math.round(1 / crowd.yearlyOdds)) : "—"],
+  ];
+  const list = make("dl");
+  for (const [label, value] of rows) {
+    const row = make("div");
+    row.append(make("dt", label), make("dd", value));
+    list.append(row);
+  }
+  const effect = make("p", crowd.factor >= 1
+    ? `In the game: flights here face ${crowd.collision.toFixed(1)}× the collision odds and ${crowd.premium.toFixed(1)}× the insurance premium.`
+    : "In the game: this shell is quieter than the reference, so it adds no extra risk.");
+  effect.className = "game-effect";
+  detail.append(heading, list, effect);
 }
 
 loadCatalog();

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { BigQuery } from "@google-cloud/bigquery";
 import { Storage } from "@google-cloud/storage";
+import { targetIds } from "../mission-data/cleanup-targets.js";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
@@ -30,6 +31,9 @@ const GP_FEEDS = [
     .map(name => ({ name, url: `${ORIGIN}/NORAD/elements/gp.php?GROUP=${name}&FORMAT=CSV` })),
   { name: "gpz-plus", url: `${ORIGIN}/NORAD/elements/gp.php?SPECIAL=GPZ-PLUS&FORMAT=CSV` },
   { name: "decaying", url: `${ORIGIN}/NORAD/elements/gp.php?SPECIAL=DECAYING&FORMAT=CSV` },
+  // The objects the cleanup contracts point at. Many are derelict stages and defunct satellites that no group above
+  // carries, so each is fetched by catalog number.
+  ...targetIds.map(id => ({ name: `target-${id}`, url: `${ORIGIN}/NORAD/elements/gp.php?CATNR=${id}&FORMAT=CSV` })),
 ];
 const ORBIT_FIELDS = [
   "MEAN_MOTION", "ECCENTRICITY", "INCLINATION", "RA_OF_ASC_NODE",
@@ -144,6 +148,7 @@ async function main() {
       console.log(`  ${feed.name}: reused raw file from ${fresh.batch}`);
       continue;
     }
+    if (feed.name.startsWith("target-")) await new Promise(resolve => setTimeout(resolve, 1000)); // one request a second
     const content = await fetchCsv(feed);
     const columns = csvHeader(content, feed.name);
     const path = `raw/pipeline/${batch}/${feed.name}.csv`;

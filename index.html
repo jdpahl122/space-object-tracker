@@ -17,7 +17,7 @@
     <header class="brand">
       <span class="brand-symbol" aria-hidden="true"></span>
       <h1>Orbital Atlas</h1>
-      <a class="mission-link" href="mission.html">Mission control <span aria-hidden="true">↗</span></a>
+      <a class="mission-link" href="contracts.html">Contract board <span aria-hidden="true">↗</span></a>
     </header>
 
     <aside id="filter-panel" class="filters panel" aria-labelledby="filters-heading">
@@ -39,11 +39,23 @@
       <button class="reset" type="reset" form="filters"><span aria-hidden="true">↺</span> Reset filters</button>
     </aside>
 
+    <aside id="congestion-panel" class="filters panel congestion-panel" aria-labelledby="congestion-heading" hidden>
+      <div class="filter-heading">
+        <h2 id="congestion-heading">Congestion</h2>
+        <span id="congestion-count" role="status"></span>
+      </div>
+      <p class="congestion-lead" id="congestion-lead"></p>
+      <ol class="shell-list" id="shell-list" aria-label="Altitude shells, highest first"></ol>
+      <div class="shell-detail" id="shell-detail" aria-live="polite"></div>
+      <p class="congestion-note" id="congestion-note"></p>
+    </aside>
+
     <section class="map" aria-label="Orbital map of Earth">
       <div class="view-toggle" role="group" aria-label="Map view">
         <button type="button" id="earth-view" aria-pressed="true">Earth</button>
         <button type="button" id="orbits-view" aria-pressed="false">Orbits</button>
         <button type="button" id="flybys-view" aria-pressed="false">Flybys</button>
+        <button type="button" id="congestion-view" aria-pressed="false">Congestion</button>
       </div>
       <div class="starfield" aria-hidden="true"></div>
       <div class="stage" id="stage" tabindex="0" role="group" aria-label="3D globe. Drag or use arrow keys to rotate.">
@@ -60,6 +72,7 @@
       <p class="empty panel" id="globe-error" hidden></p>
       <div class="map-footer">
         <ul class="map-legend" aria-label="Object types" id="map-legend"></ul>
+        <div class="heat-legend" id="heat-legend" hidden><span>Fewer objects</span><i aria-hidden="true"></i><span>More crowded</span></div>
         <p id="catalog-status" class="catalog-status" role="status">Loading catalog…</p>
         <p id="flyby-legend" class="catalog-status" hidden>Schematic closest-approach distance</p>
       </div>
