@@ -16,12 +16,13 @@
     <div class="topbar-inner">
       <a href="./" class="wordmark" aria-label="Orbital Atlas home"><span class="orbit-mark" aria-hidden="true"></span>Orbital<span>Atlas</span></a>
       <nav aria-label="Orbital Atlas" class="topnav">
+        <a href="contracts.html">Contract board</a>
         <a href="mission.html" aria-current="page">Mission control</a>
         <a href="./">Explore atlas <span aria-hidden="true">↗</span></a>
       </nav>
       <div class="account" aria-label="Company progress">
-        <span class="credits"><span class="credit-icon" aria-hidden="true">◇</span> <strong id="wallet">12,400</strong> <span>cr</span></span>
-        <span class="rank">Lvl <strong id="rank">1</strong></span>
+        <span class="credits"><span class="credit-icon" aria-hidden="true">◇</span> <strong id="wallet">$30M</strong> <span>cash</span></span>
+        <span class="rank">Reputation <strong id="rank">0</strong></span>
       </div>
     </div>
   </header>
@@ -29,7 +30,7 @@
   <main class="shell">
     <div class="mission-header">
       <div>
-        <p class="eyebrow">CAMPAIGN <span aria-hidden="true">/</span> EARTH ORBIT</p>
+        <p class="eyebrow" id="mission-eyebrow">CONTRACT</p>
         <h1 id="mission-name"></h1>
         <p id="mission-summary" class="mission-summary"></p>
       </div>
@@ -105,13 +106,15 @@
     <div class="dialog-heading"><h2>Contract brief</h2><form method="dialog"><button class="secondary close-button" aria-label="Close contract brief">×</button></form></div>
     <p id="brief-description"></p>
     <div id="brief-details"></div>
-    <p id="brief-inspiration"></p>
-    <a id="brief-source" target="_blank" rel="noopener noreferrer"></a>
+    <h3 class="eyebrow">HOW THESE NUMBERS ARE SET</h3>
+    <ul id="brief-notes" class="brief-list"></ul>
+    <h3 class="eyebrow">SOURCES</h3>
+    <ul id="brief-sources" class="brief-list"></ul>
   </dialog>
 
   <dialog id="data-dialog">
     <div class="dialog-heading"><h2>Orbit data</h2><form method="dialog"><button class="secondary close-button" aria-label="Close orbit data">×</button></form></div>
-    <p>The map plots the full catalog snapshot and hides objects behind Earth. Catalog positions use SGP4. Exercise contacts guarantee traffic to practice against, and the training catalog supplies simulated traffic when a snapshot is unavailable. Launch windows use the northbound orbital-plane crossing and a three-minute game tolerance. Stormwatch reserves a deployment slot for each base in the same target plane. The launch path, gate, and impact odds are simulated.</p>
+    <p>The map plots the full catalog snapshot and hides objects behind Earth. Catalog positions use SGP4. Exercise contacts guarantee traffic to practice against, and the training catalog supplies simulated traffic when a snapshot is unavailable. Launch windows use the northbound orbital-plane crossing and a three-minute game tolerance. The launch path, gate, and impact odds are simulated.</p>
     <div id="orbit-details"></div>
     <a href="https://celestrak.org/NORAD/elements/" target="_blank" rel="noopener noreferrer">Source: CelesTrak GP data ↗</a>
   </dialog>

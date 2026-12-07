@@ -5,7 +5,7 @@ const frameCache = new Map();
 let context;
 
 async function loadTraffic() {
-  const { makeScenario, trainingTraffic, earthRadius, contract } = await flightModule;
+  const { trainingTraffic } = await flightModule;
   let published, objects;
   try {
     const snapshot = await trackedOrbits.loadCatalogSnapshot(AbortSignal.timeout(6500));
@@ -18,28 +18,35 @@ async function loadTraffic() {
   const epoch = Math.min(Date.parse(published?.newestEpoch), published?.publishedAt ?? Infinity)
     || published?.publishedAt || Date.UTC(2026, 10, 29);
   const id = published?.id ?? "training-v1";
-  const catalog = objects ?? trainingTraffic(makeScenario(id, epoch));
-  const candidates = catalog.filter(object => {
-    if (!object.elements) return object.radius <= earthRadius + contract.altitudeKm + 140;
-    const { MEAN_MOTION, ECCENTRICITY } = object.elements;
-    const meanRadius = Math.cbrt(398600.4418 * (86400 / (2 * Math.PI * MEAN_MOTION)) ** 2);
-    // Include eccentric orbits crossing the flight's altitude range. Leave margin around mean elements.
-    return meanRadius * (1 - ECCENTRICITY) <= earthRadius + contract.altitudeKm + 140
-      && meanRadius * (1 + ECCENTRICITY) >= earthRadius - 60;
-  });
-  return {
-    id, epoch, catalog, published,
-    candidates: candidates.map(object => ({
-      object, record: object.elements ? satellite.json2satrec(object.elements) : null,
-    })),
-  };
+  return { id, epoch, catalog: objects ?? trainingTraffic({ start: epoch }), published, candidates: new Map() };
 }
 
-async function startFlight(traffic, attempt) {
-  const { makeScenario, exerciseTraffic, validAttempt } = await flightModule;
+// Objects that can reach a contract's flight shell. Built once per contract, since the shells differ.
+function candidatesFor(traffic, contract, earthRadius) {
+  if (!traffic.candidates.has(contract.id)) {
+    const limit = earthRadius + contract.altitudeKm + 140;
+    const selected = traffic.catalog.filter(object => {
+      if (!object.elements) return object.radius <= limit;
+      const { MEAN_MOTION, ECCENTRICITY } = object.elements;
+      const meanRadius = Math.cbrt(398600.4418 * (86400 / (2 * Math.PI * MEAN_MOTION)) ** 2);
+      // Include eccentric orbits crossing the flight's altitude range. Leave margin around mean elements.
+      return meanRadius * (1 - ECCENTRICITY) <= limit && meanRadius * (1 + ECCENTRICITY) >= earthRadius - 60;
+    });
+    traffic.candidates.set(contract.id, selected.map(object => ({
+      object, record: object.elements ? satellite.json2satrec(object.elements) : null,
+    })));
+  }
+  return traffic.candidates.get(contract.id);
+}
+
+async function startFlight(traffic, attempt, contractId) {
+  const { makeScenario, exerciseTraffic, validAttempt, getContract, earthRadius } = await flightModule;
   if (!validAttempt(attempt)) throw new Error("Invalid flight attempt");
-  const { id, epoch, catalog, candidates, published } = traffic;
-  const scenario = makeScenario(id, epoch, attempt);
+  const contract = getContract(contractId);
+  if (!contract) throw new Error("Unknown contract");
+  const { id, epoch, catalog, published } = traffic;
+  const candidates = candidatesFor(traffic, contract, earthRadius);
+  const scenario = makeScenario(contract, id, epoch, attempt);
   const exercise = exerciseTraffic(scenario);
   frameCache.clear();
   context = { scenario, objects: [...exercise.map(object => ({ object, record: null })), ...candidates] };
@@ -142,7 +149,7 @@ self.onmessage = async ({ data }) => {
   try {
     const source = await (traffic ??= loadTraffic());
     if (data.type === "start") {
-      await startFlight(source, data.attempt);
+      await startFlight(source, data.attempt, data.contractId);
     } else if (data.type === "screen") {
       const { validPlan } = await flightModule;
       if (!validPlan(data.plan, context.scenario)) throw new Error("Invalid flight plan");

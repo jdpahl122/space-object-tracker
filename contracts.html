@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <title>Contract board · Orbital Atlas</title>
+  <link rel="stylesheet" href="mission.css">
+  <script src="contracts.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="wordmark" aria-label="Orbital Atlas home"><span class="orbit-mark" aria-hidden="true"></span>Orbital<span>Atlas</span></a>
+      <nav aria-label="Orbital Atlas" class="topnav">
+        <a href="contracts.html" aria-current="page">Contract board</a>
+        <a href="./">Explore atlas <span aria-hidden="true">↗</span></a>
+      </nav>
+      <div class="account" aria-label="Company progress">
+        <span class="credits"><span class="credit-icon" aria-hidden="true">◇</span> <strong id="wallet">$30M</strong> <span>cash</span></span>
+        <span class="rank">Reputation <strong id="rank">0</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="mission-header">
+      <div>
+        <p class="eyebrow">CONTRACT <span aria-hidden="true">/</span> BOARD</p>
+        <h1>Real launches</h1>
+        <p class="mission-summary">Each contract is a real NASA or commercial launch deal. Awards come from public sources, and the flight is simulated on live orbital traffic. Costs and risks are estimates built from public figures.</p>
+      </div>
+      <div class="company-controls">
+        <button type="button" class="secondary" id="new-career">New career</button>
+        <button type="button" class="secondary" id="new-sandbox">Sandbox</button>
+      </div>
+    </div>
+
+    <div id="broke" class="panel-event warning broke" role="alert" hidden>
+      <h3>Out of cash</h3>
+      <p>Your company can't afford the cheapest flight on the board. Start a new career to try again.</p>
+    </div>
+
+    <section id="board" class="board-grid" aria-label="Contracts"></section>
+
+    <section class="board-section" aria-labelledby="history-title">
+      <h2 id="history-title" class="eyebrow">FLIGHT HISTORY</h2>
+      <p id="history-empty" class="section-note">No flights yet. Pick a contract to fly your first mission.</p>
+      <table id="history" class="history-table" hidden>
+        <thead><tr><th>Contract</th><th>Outcome</th><th class="num">Net</th><th class="num">Reputation</th></tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </section>
+
+    <section class="board-section" aria-labelledby="unpriced-title">
+      <h2 id="unpriced-title" class="eyebrow">REAL CONTRACTS NOT ON THE BOARD</h2>
+      <p class="section-note">These are real launches too, but the price isn't public. The board only lists contracts with a published or reported price.</p>
+      <ul id="not-priced" class="not-priced"></ul>
+    </section>
+  </main>
+</body>
+</html>

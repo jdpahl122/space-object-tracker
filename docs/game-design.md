@@ -1,6 +1,6 @@
 # Orbital Atlas: Mission Control — Game Design
 
-Status: draft for review. Stormwatch has a launch-site picker, catalog-based traffic screening, and a timed deployment. Players can choose a site, change their parking-orbit coast and avoidance burn, and fly the resulting route.
+Status: draft for review. A contract board offers four real launch deals. Each one flies its own orbit, site and vehicle through catalog-based traffic screening and a timed deployment. Players choose testing, booster recovery and insurance, then respond to in-flight anomalies. A small economy tracks cash and reputation in the browser.
 
 ## 1. Pitch
 
@@ -47,7 +47,7 @@ Rules the code can compute honestly:
 - The launch window opens when the site rotates under the target orbital plane. Compute it from the target RAAN and `satellite.gstime`, so windows are real and different for each site.
 - Each base has pads (limited launches per period), upkeep, a weather model and a range-congestion model.
 
-Stormwatch uses northbound plane crossings and a three-minute game tolerance on either side of each crossing. Cape Canaveral and Kourou get distinct UTC windows and separate deployment slots in the same 53° plane. Andøya's latitude puts that plane out of direct reach. Approximate site coordinates come from the launch-site listings. [NASA's Cape Canaveral listing](https://nssdc.gsfc.nasa.gov/spacewarn/spx613.html) · [ESA's Kourou listing](https://nebula.esa.int/sites/default/files/neb_study/123/C11183ExS.pdf) · [Andøya Space](https://andoyaspace.no/spaceport/)
+Every contract uses northbound plane crossings and a three-minute game tolerance on either side of each crossing. The plane is anchored to the contract's primary site, and any other site the real vehicle uses gets its own UTC window, which can fall on the next day. Approximate site coordinates come from the launch-site listings. [NASA's Cape Canaveral listing](https://nssdc.gsfc.nasa.gov/spacewarn/spx613.html) · [ESA's Kourou listing](https://nebula.esa.int/sites/default/files/neb_study/123/C11183ExS.pdf) · [Andøya Space](https://andoyaspace.no/spaceport/)
 
 **Choosing several bases** is a portfolio decision. More bases means more reachable orbits and more cadence, but more fixed cost.
 
@@ -57,7 +57,7 @@ A contract board offers three to five options per cycle. Players can't take them
 
 | Type | Example | Notes |
 | --- | --- | --- |
-| Constellation deploy | Stormwatch weather CubeSats | Bonus for early delivery |
+| Constellation deploy | ICEYE on Neutron, Synspective on Electron | Real orbit, real vehicle |
 | Rideshare | Small payload on a shared launch | Cheap, you don't choose the orbit |
 | Debris inspection / removal | Real objects such as Fengyun-1C debris | Pays well and improves the shared sky |
 | Station resupply | ISS / CSS docking | Hard deadline, high reliability needed |
@@ -130,7 +130,7 @@ This is the system that makes the world shared.
 
 A story arc in chapters. Each one introduces a mechanic and a new market:
 
-1. **Stormwatch** (tutorial): one base, one vehicle, one contract, the 550 km shell.
+1. **First flights:** a rideshare and an Electron launch, with no reputation required.
 2. **Second base:** choose between a polar and an equatorial site.
 3. **Rideshare and risk:** insurance and the first conjunction decisions.
 4. **Disposal rules:** regulation arrives and the sky gets crowded.
@@ -177,13 +177,38 @@ Constraints to plan around:
 
 ## 12. Milestones
 
-1. **Data-driven refactor (complete):** Stormwatch loads its contract, launch site, and vehicle from data files.
-2. **Base picker (complete):** choose a site for Stormwatch, see its plane access and UTC window, and screen a route from the selected pad.
-3. **Conjunction screening (Stormwatch prototype):** a worker screens a simplified flight path against propagated catalog orbits. The exercise adds three simulated encounters and uses a generated training catalog when no snapshot is available. Impact odds and the moving deployment gate are game mechanics.
-4. **Contract board:** four to five contract types, single player, with economy v1.
+1. **Data-driven refactor (complete):** contracts, launch sites and vehicles load from data files.
+2. **Base picker (complete):** choose a site, see its plane access and UTC window, and screen a route from the selected pad.
+3. **Conjunction screening (complete):** a worker screens a simplified flight path against propagated catalog orbits. The exercise adds three simulated encounters and uses a generated training catalog when no snapshot is available. Impact odds and the moving deployment gate are game mechanics.
+4. **Contract board (complete):** four real contracts, single player, with economy v1 (see section 12a).
 5. **Accounts and server resolution:** auth, callable mission resolution, pinned snapshots.
 6. **Shared world:** player debris layer, shell health, sustainability score.
 7. **Competition:** bidding, leaderboards, seasons, daily challenge.
+
+### 12a. Contract board, economy and risk model
+
+**Contracts** are real deals. Each carries its sources and a basis label: *published* (the client or provider states the figure) or *estimate* (a press report, not a contract price). The board lists contracts that have a public price. Contracts without one are listed separately as not priced.
+
+| Contract | Award | Vehicle | Site |
+| --- | --- | --- | --- |
+| Transporter rideshare, 50 kg | $350k (published, 2026 rate) | Falcon 9 | Vandenberg |
+| Synspective StriX | $8.5M (press estimate) | Electron | Mahia or Wallops |
+| JPSS-4 | $112.7M (published, firm fixed price) | Falcon 9 | Vandenberg |
+| ICEYE on Neutron | $70M (Rocket Lab's published base price) | Neutron | Wallops |
+
+**Costs** are estimates with sources: Falcon 9 about $21.5M (the midpoint of the $15M to $28M range), Electron $4.9M (Rocket Lab's reported cost per launch), Neutron about $35M (a 50% gross margin at a $70M price), and a rideshare share of $215k. JPSS-4 adds $38.7M of NASA-specific mission assurance and services, the gap between the award and Falcon 9's $74M list price.
+
+**Economy:** costs are paid on every flight, the award is paid on delivery, and cash and reputation persist in the browser. A career starts with $30M. Reputation gates the harder contracts. A sandbox start unlocks everything.
+
+**Player decisions** (locked at liftoff): launch site and time, test campaign (minimal, standard, extended), booster recovery or expend (reusable vehicles only), and insurance (none, half, full). In flight: parking coast, avoidance burn, and a response to any anomaly.
+
+**Risk model:**
+- *Vehicle record (sourced):* Falcon 9 0.56% (704 of 708), Electron 4% (96 of 100), Neutron 28%. Neutron has never flown, and new rocket families fail 28% of the time on launches 2 to 5.
+- *Complexity (game assumption):* a multiplier from orbit energy, the sun-synchronous plane, extra payloads, a shared manifest and spacecraft complexity. It scales the vehicle rate, the insertion risk and the deployment risk. JPSS-4 is the most complex.
+- *Testing, recovery and coast (game assumption):* minimal testing raises every failure rate by 50%, extended testing cuts it by 30%, expending the booster cuts insertion risk by 30%, and each parking minute adds 1.5% to the insertion risk.
+- *Anomalies (game assumption):* about 30% of flights times the complexity and testing factors. Each anomaly (guidance drift, thrust deficit, payload fault) offers a cheap-and-risky or costly-and-safer response.
+- *Insurance (sourced):* premiums run about 10% of contract value for a proven vehicle and 18% for a new one, scaled up for complexity. It pays on a launch failure and never on a missed gate.
+- *Luck:* every roll is seeded by the flight, never by the player's choices. Changing a choice moves the probability a roll is compared with, so replanning can't re-roll luck.
 
 ## 13. Open questions
 

@@ -1,42 +1,52 @@
 import { launchSites } from "./mission-data/sites.js";
 import { vehicles } from "./mission-data/vehicles.js";
 import {
-  burns, chanceOfImpact, collisionRisk, contract, firstImpact, flightPlan, gateToleranceSeconds,
-  directInclination, initialPlan, maxCoastMinutes, minute, suggestedLaunch, validAttempt, validPlan,
+  burns, chanceOfImpact, collisionRisk, directInclination, firstEvent, flightPlan, gateToleranceSeconds, getContract,
+  initialPlan, maxCoastMinutes, minute, suggestedLaunch, validAttempt, validPlan,
 } from "./mission-flight.js";
+import {
+  complexity, hasRecoveryChoice, incidentChance, incidentTypes, insuranceTiers, premiumRate, recoveryOptions, testCampaigns,
+} from "./mission-risk.js";
+import { hasSettled, loadCompany, saveCompany, settleFlight } from "./economy.js";
+import { pct, signedUsd, usd } from "./format.js";
 import { createMissionMap } from "./mission-map.js";
 
 const byId = id => document.getElementById(id);
+const contract = getContract(new URLSearchParams(location.search).get("contract"));
+if (!contract) {
+  location.replace("contracts.html");
+  await new Promise(() => {}); // Stop here while the browser navigates to the board.
+}
+
 const controls = byId("mission-controls");
 const timeline = byId("preview-time");
 const timelinePoints = byId("timeline-points");
 const report = byId("contact-list");
 const reportStatus = byId("report-status");
 const vehicle = vehicles[contract.vehicleId];
-const startingWallet = 12400;
-const storageKey = "orbital-atlas-stormwatch-v3";
+const storageKey = `orbital-atlas-mission-v1:${contract.id}`;
 const number = new Intl.NumberFormat("en-US");
 const utc = time => new Date(time).toISOString().slice(11, 16) + " UTC";
 const dateTime = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC",
 });
 const datedUtc = time => dateTime.format(time) + " UTC";
-const credits = value => number.format(value) + " cr";
-const signed = value => value > 0 ? `+${number.format(value)}` : number.format(value);
 const labelRisk = risk => risk > 0 && risk < .01 ? "<1%" : `${Math.round(risk * 100)}%`;
 const labelDistance = distance => distance < .1 ? "<0.1 km" : `${distance.toFixed(1)} km`;
 const labelDuration = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 const elapsed = (time, flight) => `T+${labelDuration(Math.round((time - flight.launch) / 1000))}`;
 const gateIsOpen = flight => Math.abs(flight.gateOffsetSeconds) <= gateToleranceSeconds;
+const failureKinds = ["collision", "launch-failure", "insertion-failure", "deployment-failure"];
+const outcomeKinds = [...failureKinds, "missed", "delivered"];
 
 const map = createMissionMap(byId("orbital-map"), byId("mission-earth"), byId("mission-tracks"), byId("earth-fallback"), vehicle.name);
+let company = loadCompany();
 let resume;
 let attempt = 0;
 let plan;
 try {
   resume = JSON.parse(localStorage.getItem(storageKey));
-  const previous = resume ?? JSON.parse(localStorage.getItem("orbital-atlas-stormwatch-v2"));
-  if (validAttempt(previous?.attempt)) attempt = previous.attempt;
+  if (validAttempt(resume?.attempt)) attempt = resume.attempt;
 } catch { /* Mission control can run with browser storage disabled. */ }
 
 let scenario, flight, worker, screening, outcome, activeContact;
@@ -49,6 +59,7 @@ let pending;
 let timer;
 let screenFailed = false;
 let openingNextFlight = false;
+let breakdownOpen = false;
 
 function save() {
   try { localStorage.setItem(storageKey, JSON.stringify({ scenario: scenario?.id, attempt, plan, phase, outcome })); }
@@ -74,24 +85,42 @@ function metric(label, value, note = "", tone = "") {
 
 function renderBrief() {
   document.title = `${contract.name} · Orbital Atlas`;
+  byId("mission-eyebrow").innerHTML = `CONTRACT <span aria-hidden="true">/</span> ${contract.kind.toUpperCase()}`;
   byId("mission-name").textContent = contract.name;
   byId("mission-summary").textContent = contract.summary;
-  byId("brief-description").textContent = `Deliver ${contract.payloadCount} weather CubeSats to the ${contract.altitudeKm} km deployment gate within ±${gateToleranceSeconds} seconds of its orbital position. An early delivery earns a larger bonus.`;
-  const source = byId("brief-source");
-  source.href = contract.brief.sourceUrl;
-  source.textContent = contract.brief.sourceLabel;
-  byId("brief-inspiration").textContent = contract.brief.inspiration;
+  byId("brief-description").textContent = `${contract.client} · flown on ${vehicle.name}. Deliver the payload to the ${contract.altitudeKm} km deployment gate within ±${gateToleranceSeconds} seconds of its orbital position.`;
+  const basis = contract.award.basis === "estimate" ? "Estimate" : "Published";
   const rows = [
-    ["Launch site", launchSites[plan?.siteId ?? contract.siteId].name], ["Vehicle", vehicle.name], ["Target inclination", `${contract.inclinationDegrees}°`],
-    ["Base award", credits(contract.baseAward)], ["Priority bonus", credits(contract.priorityBonus)],
+    ["Launch site", launchSites[plan?.siteId ?? contract.siteId].name], ["Vehicle", `${vehicle.name} · ${vehicle.recordNote}`],
+    ["Target orbit", `${contract.altitudeKm} km at ${contract.inclinationDegrees}°`],
+    ["Award", `${usd(contract.award.amount)} · ${basis}`],
+    ["Launch cost", `${usd(contract.costUsd ?? vehicle.costUsd)} · estimate`],
+    ["Mission complexity", `×${complexity(contract).score.toFixed(2)}`],
   ];
+  if (contract.serviceCostUsd) rows.push([contract.serviceCostLabel, `${usd(contract.serviceCostUsd)} · estimate`]);
   if (scenario) {
     const window = scenario.windows[plan.siteId];
     rows.push(["Plane crossing", datedUtc(window.center)],
-      ["Priority cutoff", datedUtc(scenario.start + contract.priorityDeadlineMinutes * minute)],
-      ["Delivery deadline", datedUtc(scenario.start + contract.deadlineMinutes * minute)]);
+      ["Delivery deadline", datedUtc(window.center + contract.deadlineMinutes * minute)]);
   }
   byId("brief-details").innerHTML = details(rows);
+  byId("brief-notes").replaceChildren(...[contract.award.label, contract.awardNote, contract.orbitNote,
+    vehicle.costBasis, contract.costBasis, contract.serviceCostBasis, vehicle.expendBasis && hasRecoveryChoice(contract) ? vehicle.expendBasis : null,
+    contract.complexityNote].filter(Boolean).map(text => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }));
+  byId("brief-sources").replaceChildren(...[...contract.sources, ...vehicle.sources].map(({ label, url }) => {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `${label} ↗`;
+    item.append(link);
+    return item;
+  }));
 }
 
 const windowTime = launchMinute => utc(scenario.start + launchMinute * minute);
@@ -99,9 +128,10 @@ const latitude = site => `${Math.abs(site.latitudeDegrees)}°${site.latitudeDegr
 
 function renderSites() {
   return `<fieldset class="site-controls"><legend>Launch site</legend>
-    <div class="site-options">${Object.entries(launchSites).map(([id, site]) => {
+    <div class="site-options" style="--columns:${Math.min(3, contract.siteIds.length)}">${contract.siteIds.map(id => {
+      const site = launchSites[id];
       const window = scenario.windows[id];
-      const note = window ? `${windowTime(window.opens).slice(0, 5)}–${windowTime(window.closes)}`
+      const note = window ? `${dateTime.format(scenario.start + window.opens * minute)}–${windowTime(window.closes).slice(0, 5)}`
         : directInclination(site, contract.inclinationDegrees) ? "No pass this cycle" : `Needs ≥${Math.abs(site.latitudeDegrees)}° orbit`;
       return `<label class="site-option">
         <input type="radio" name="siteId" value="${id}" aria-label="${site.name}" aria-describedby="site-${id}"${plan.siteId === id ? " checked" : ""}${window ? "" : " disabled"}>
@@ -120,6 +150,24 @@ function rangeControl(id, label, max, note, min = 0) {
   </div>`;
 }
 
+function choiceGroup(name, legend, options) {
+  return `<fieldset class="burn-controls choice-controls"><legend>${legend}</legend>
+    <div class="burn-options">${options.map(([id, label, note]) => `<label><input name="${name}" type="radio" value="${id}"${plan[name] === id ? " checked" : ""}><span>${label}<small>${note}</small></span></label>`).join("")}</div>
+  </fieldset>`;
+}
+
+function renderProgramChoices() {
+  const award = contract.award.amount;
+  const rate = premiumRate(contract);
+  return choiceGroup("testing", "Test campaign", Object.entries(testCampaigns).map(([id, test]) =>
+    [id, test.label, `${test.costShare ? `+${Math.round(test.costShare * 100)}% cost` : "No extra cost"} · ${test.riskFactor}× risk`]))
+    + (hasRecoveryChoice(contract) ? choiceGroup("recovery", "Booster", Object.entries(recoveryOptions).map(([id, option]) =>
+      [id, option.label, id === "expend" ? `+${usd(vehicle.expendExtraUsd)} · safer insertion` : "No extra cost"])) : "")
+    + choiceGroup("insurance", "Insurance", Object.entries(insuranceTiers).map(([id, tier]) =>
+      [id, tier.label, tier.coverage ? `${usd(Math.round(award * tier.coverage * rate))} premium` : "No premium"]))
+    + '<div class="burn-note" id="program-note"></div>';
+}
+
 function renderInputs() {
   const window = scenario.windows[plan.siteId];
   const planning = phase === "plan";
@@ -132,7 +180,40 @@ function renderInputs() {
       <div class="burn-options">${Object.entries(burns).map(([id, burn]) => `<label><input name="burn" type="radio" value="${id}"${plan.burn === id ? " checked" : ""}><span>${burn.label}<small>${burn.deltaV} m/s</small></span></label>`).join("")}</div>
     </fieldset>
     <div class="burn-note" id="burn-note"></div>
+    ${planning ? renderProgramChoices() : `<p class="program-note">${testCampaigns[plan.testing].label} testing · ${insuranceTiers[plan.insurance].label} insurance${hasRecoveryChoice(contract) ? ` · ${recoveryOptions[plan.recovery].label.toLowerCase()}` : ""}</p>`}
   </div>`;
+}
+
+function renderIncident() {
+  if (phase !== "parking" || !flight.incident) return "";
+  const incident = incidentTypes[flight.incident.type];
+  if (plan.response === undefined) {
+    return `<div class="panel-event warning incident" role="alert"><h3>${incident.title}</h3><p>${incident.detail}</p>
+      <div class="response-options">${Object.entries(incident.responses).map(([id, response]) =>
+        `<button type="button" class="response" data-response="${id}"><strong>${response.label}</strong><small>${response.note}</small></button>`).join("")}</div></div>`;
+  }
+  return `<div class="panel-event"><h3>${incident.title}</h3><p>Response: ${incident.responses[plan.response].label}.</p></div>`;
+}
+
+function renderBreakdown() {
+  const { risks } = flight;
+  const parking = phase === "parking";
+  const rows = [
+    ...flight.costs.filter(item => item.amount).map(item => [item.label, usd(item.amount)]),
+  ];
+  const riskRows = [
+    ["Vehicle ascent", parking ? "Passed" : pct(risks.ascent)], ["Insertion burn", pct(risks.insertion)],
+    ["Payload deployment", pct(risks.deployment)],
+    ...(parking ? [] : [["Anomaly in flight", pct(incidentChance(contract, plan))]]),
+  ];
+  const factors = complexity(contract).factors.filter(factor => factor.value > 0)
+    .map(factor => [factor.label, `+${factor.value.toFixed(2)}`]);
+  return `<details class="breakdown"${breakdownOpen ? " open" : ""}><summary>Cost and risk breakdown</summary>
+    <h4>Costs</h4>${details([...rows, ["Total", usd(flight.cost)]])}
+    <h4>Chance of failure</h4>${details(riskRows)}
+    <h4>Mission complexity ×${risks.score.toFixed(2)}</h4>${details([["Base", "1.00"], ...factors])}
+    <p class="breakdown-note">Insurance pays ${flight.payout ? usd(flight.payout) : "nothing"} if the launch fails. It never pays for a missed gate.</p>
+  </details>`;
 }
 
 function renderReadout() {
@@ -144,7 +225,15 @@ function renderReadout() {
   }
   byId("coastMinutes-value").textContent = `${plan.coastMinutes} min`;
   byId("coastMinutes").setAttribute("aria-valuetext", `${plan.coastMinutes} minutes`);
-  byId("burn-note").textContent = plan.burn === "none" ? `Burns change your clearance and cost ${credits(burns.raise.cost)}.` : `+${credits(burns[plan.burn].cost)} in propellant costs`;
+  const burnCost = Math.round((contract.costUsd ?? vehicle.costUsd) * 0.01);
+  byId("burn-note").textContent = plan.burn === "none"
+    ? `A burn changes your clearance, costs ${usd(burnCost)}, and adds 20% to the insertion risk. Each coast minute adds 1.5%.`
+    : `+${usd(burnCost)} in propellant costs`;
+  const programNote = byId("program-note");
+  if (programNote) {
+    programNote.textContent = [testCampaigns[plan.testing].note, hasRecoveryChoice(contract) ? recoveryOptions[plan.recovery].note : null,
+      insuranceTiers[plan.insurance].note].filter(Boolean).join(" ");
+  }
   const aligned = gateIsOpen(flight);
   const offset = flight.gateOffsetSeconds;
   const drift = offset === 0 ? "Centered on the gate" : `${labelDuration(Math.abs(offset))} ${offset > 0 ? "ahead of" : "behind"} the gate`;
@@ -153,74 +242,114 @@ function renderReadout() {
     ? chanceOfImpact(screening.hazardous.filter(pastParking)) : screening?.risk;
   const closest = phase === "parking"
     ? screening?.contacts.find(pastParking) ?? screening?.hazardous.find(pastParking) : screening?.contacts[0];
-  const deliveryNote = flight.bonus === contract.priorityBonus ? "Priority bonus"
-    : flight.onTime ? "On-time bonus" : "Late · base award only";
+  const deadline = scenario.windows[plan.siteId].center + contract.deadlineMinutes * minute;
+  const deliveryNote = flight.onTime ? `On time · cutoff ${utc(deadline).slice(0, 5)}` : `Late · cutoff ${utc(deadline).slice(0, 5)}`;
   const riskNote = closest ? `${labelDistance(closest.distanceKm)} closest pass`
     : screening ? "No nearby passes remaining" : "Checking flight path";
+  const vehicleRisk = phase === "parking" ? flight.risks.remaining : flight.risks.total;
   byId("plan-readout").innerHTML = `<dl class="metrics flight-metrics">
     ${metric("Impact risk", risk === undefined ? "—" : labelRisk(risk), riskNote, risk > .2 ? "danger" : risk > 0 ? "warning" : "")}
+    ${metric("Vehicle risk", pct(vehicleRisk), phase === "parking" ? "Insertion and deployment" : "Ascent, insertion and deployment", vehicleRisk > .2 ? "danger" : vehicleRisk > .05 ? "warning" : "")}
     ${metric("Deployment gate", aligned ? "Aligned" : "Miss", drift, aligned ? "aligned" : "warning")}
-    ${metric("Delivery UTC", utc(flight.arrival).slice(0, 5), deliveryNote)}
-    ${metric("Profit if delivered", credits(flight.profit), `${credits(flight.cost)} flight cost`)}
-  </dl>`;
+    ${metric("Delivery UTC", utc(flight.arrival).slice(0, 5), deliveryNote, flight.onTime ? "" : "warning")}
+    ${metric("Flight cost", usd(flight.cost), flight.premium ? `Includes ${usd(flight.premium)} premium` : "Paid at launch")}
+    ${metric("Profit if delivered", usd(flight.profit), `${signedUsd(flight.payout - flight.cost)} if the launch fails`, flight.profit < 0 ? "danger" : "")}
+  </dl>${renderBreakdown()}`;
   const align = byId("align-launch");
   if (align) align.hidden = aligned || suggestedLaunch(scenario, plan) === undefined;
+  const needsResponse = phase === "parking" && flight.incident && plan.response === undefined;
+  const afforded = phase !== "plan" || company.cash >= flight.cost;
   const submit = byId("mission-action").querySelector(".primary");
-  submit.disabled = !screening || animating;
-  const label = phase === "plan" ? "Launch to parking orbit" : !aligned ? "Fly with gate misalignment"
+  submit.disabled = !screening || animating || needsResponse || !afforded;
+  const label = needsResponse ? "Resolve the anomaly first" : phase === "plan" ? "Launch to parking orbit" : !aligned ? "Fly with gate misalignment"
     : risk > 0 ? "Fly the screened risk" : "Fly to deployment";
   submit.firstElementChild.textContent = label;
   const note = byId("planning-note");
   note.textContent = !screening ? "Screening the flight path…"
+    : needsResponse ? "Choose a response above. Either choice changes your costs or risk."
+    : !afforded ? `This plan costs ${usd(flight.cost)} and you have ${usd(company.cash)}. Lower your testing, booster or insurance costs.`
     : !aligned ? `The gate allows ±${gateToleranceSeconds} seconds. ${phase === "plan" ? "Adjust liftoff or parking coast." : "Adjust your parking coast before committing."}`
     : risk > .2 ? `Range flags a close pass at ${elapsed(closest.time, flight)}. Change the coast or test a burn to improve clearance.`
     : risk > 0 ? "The route is aligned. A close pass still carries impact risk."
     : "The route is aligned and clear through deployment.";
-  note.classList.toggle("warning", Boolean(screening) && (!aligned || risk > .2));
+  note.classList.toggle("warning", Boolean(screening) && (!aligned || risk > .2 || !afforded));
   submit.classList.toggle("risky-action", phase === "parking" && (!aligned || risk > .2));
+}
+
+const outcomeTitles = {
+  collision: "Collision", "launch-failure": "Launch failure", "insertion-failure": "Insertion failure",
+  "deployment-failure": "Separation failure", delivered: "Payload deployed", missed: "Deployment gate missed",
+};
+
+function explain(kind) {
+  return {
+    collision: "A simulated impact destroyed the vehicle and payload.",
+    "launch-failure": `${outcome.cause}. The vehicle was lost during ascent.`,
+    "insertion-failure": "The upper stage failed its insertion burn. The payload was lost.",
+    "deployment-failure": "The vehicle reached the gate, but the payload did not separate.",
+    delivered: "The payload reached the deployment gate and is in its assigned orbit.",
+    missed: "The vehicle reached the target shell outside the gate tolerance. Mission Control held the payload.",
+  }[kind];
+}
+
+function settlement() {
+  const delivered = outcome.kind === "delivered";
+  const payout = failureKinds.includes(outcome.kind) ? flight.payout : 0;
+  return {
+    delivered, payout,
+    net: (delivered ? flight.award : 0) - flight.cost + payout,
+    reputation: delivered ? contract.reputation[flight.onTime ? "onTime" : "late"] : contract.reputation.failed,
+  };
+}
+
+function settle() {
+  if (hasSettled(company, scenario.id)) return;
+  const result = settlement();
+  company = settleFlight(company, {
+    scenarioId: scenario.id, contractId: contract.id, name: contract.name, outcome: outcome.kind,
+    net: result.net, reputation: result.reputation, at: Date.now(),
+  });
+  saveCompany(company);
 }
 
 function renderControls() {
   if (!scenario) {
     controls.innerHTML = heading("Flight planner", "Planning", openingNextFlight
-      ? "Opening the next Stormwatch launch window." : "Loading the catalog for the Stormwatch flight.")
+      ? "Opening the next launch window." : `Loading the catalog for ${contract.name}.`)
       + `<p id="loading-note" class="panel-event" role="status">Preparing flight screening…</p>`;
     return;
   }
   if (phase !== "debrief") {
     const planning = phase === "plan";
     controls.innerHTML = (planning
-      ? heading("Flight planner", "Planning", `Choose a site with access to the ${contract.inclinationDegrees}° plane, then screen your route to the deployment gate.`)
+      ? heading("Flight planner", "Planning", `Fly ${vehicle.name} into the ${contract.inclinationDegrees}° plane, then screen your route to the deployment gate. Testing, booster and insurance are locked at liftoff.`)
       : heading("Parking orbit", "In flight", `${vehicle.name} is holding. You can still change the coast and burn before committing to the gate.`))
-      + renderInputs() + '<div id="plan-readout" aria-live="polite"></div><p id="planning-note" class="planning-note"></p>'
+      + renderIncident() + renderInputs() + '<div id="plan-readout" aria-live="polite"></div><p id="planning-note" class="planning-note"></p>'
       + (planning ? '<button type="button" id="align-launch" class="text-button" data-action="align">Find a gate-aligned liftoff</button>' : "")
       + '<div id="mission-action" class="action-dock">' + button("Launch to parking orbit", planning ? "launch" : "fly") + "</div>";
     renderReadout();
   } else {
-    const delivered = outcome.kind === "delivered";
-    const collision = outcome.kind === "collision";
-    const profit = delivered ? flight.profit : -flight.cost;
-    const xp = delivered ? contract.reputationXp[flight.onTime ? "onTime" : "late"] : contract.reputationXp.failed;
-    const explanation = collision ? "A simulated impact destroyed the vehicle and payload."
-      : delivered ? "Both CubeSats reached the deployment gate and are in their assigned orbit."
-        : "The vehicle reached the target shell outside the gate tolerance. Mission Control held the payload.";
-    controls.innerHTML = heading("Mission debrief", delivered ? "Delivered" : "Failed", explanation)
-      + `<div class="panel-event${delivered ? "" : " warning"}"><h3>${collision ? "Collision" : delivered ? "Payload deployed" : "Deployment gate missed"}</h3><p id="result-note"></p></div>`
-      + `<dl class="metrics">${metric("Net profit", `${signed(profit)} cr`, "", delivered ? "aligned" : "danger")}${metric("Reputation", `${signed(xp)} XP`)}</dl>`
-      + details([["Launch site", launchSites[plan.siteId].name], ["Payloads deployed", `${delivered ? contract.payloadCount : 0} / ${contract.payloadCount}`],
-        ["Flight cost", credits(flight.cost)], ["Bonus paid", credits(delivered ? flight.bonus : 0)]])
-      + `<div class="action-dock">${button("Plan another flight", "replay")}</div>`;
-    byId("result-note").textContent = collision ? `${outcome.contact.object.name} · ${elapsed(outcome.time, flight)}`
-      : delivered ? datedUtc(flight.arrival) : `${labelDuration(Math.abs(flight.gateOffsetSeconds))} off the gate · tolerance ±${gateToleranceSeconds} s`;
+    const { delivered, payout, net, reputation } = settlement();
+    const again = contract.repeatable || !delivered;
+    controls.innerHTML = heading("Mission debrief", delivered ? "Delivered" : "Failed", explain(outcome.kind))
+      + `<div class="panel-event${delivered ? "" : " warning"}"><h3>${outcomeTitles[outcome.kind]}</h3><p id="result-note"></p></div>`
+      + `<dl class="metrics">${metric("Net result", signedUsd(net), "", net >= 0 ? "aligned" : "danger")}${metric("Reputation", `${reputation > 0 ? "+" : ""}${reputation}`)}</dl>`
+      + details([["Launch site", launchSites[plan.siteId].name], ["Payload", delivered ? "Deployed" : "Lost"],
+        ["Award", usd(delivered ? flight.award : 0)], ["Flight cost", usd(flight.cost)], ["Insurance payout", usd(payout)],
+        ["Cash now", usd(company.cash)]])
+      + `<div class="action-dock">${again ? button("Plan another flight", "replay") : ""}<a class="secondary link-button" href="contracts.html">Contract board</a></div>`;
+    byId("result-note").textContent = outcome.kind === "collision" ? `${outcome.contact.object.name} · ${elapsed(outcome.time, flight)}`
+      : outcome.kind === "delivered" ? datedUtc(flight.arrival)
+      : outcome.kind === "missed" ? `${labelDuration(Math.abs(flight.gateOffsetSeconds))} off the gate · tolerance ±${gateToleranceSeconds} s`
+      : `${outcome.cause} · ${elapsed(outcome.time, flight)}`;
   }
   renderProgress();
 }
 
 function renderProgress() {
   const complete = phase === "debrief";
-  const profit = complete ? outcome.kind === "delivered" ? flight.profit : -flight.cost : 0;
-  byId("wallet").textContent = number.format(startingWallet + profit);
-  byId("rank").textContent = complete && outcome.kind === "delivered" && flight.onTime ? "2" : "1";
+  byId("wallet").textContent = usd(company.cash);
+  byId("rank").textContent = number.format(company.reputation);
   const index = complete ? 2 : phase === "parking" ? 1 : 0;
   [...byId("journey-steps").children].forEach((step, i) => {
     if (index === i) step.setAttribute("aria-current", "step");
@@ -237,7 +366,8 @@ function viewTime(time) {
   timeline.setAttribute("aria-valuetext", `${elapsed(time, flight)}, ${utc(time)}`);
   const focus = animating ? null : {
     contact: "contact", arrival: "gate", launch: "vehicle", parking: "vehicle",
-    outcome: outcome?.kind === "collision" ? "contact" : "gate",
+    outcome: outcome?.kind === "collision" ? "contact"
+      : outcome?.kind === "launch-failure" || outcome?.kind === "insertion-failure" ? "vehicle" : "gate",
   }[preview] ?? null;
   map.draw(time, focus);
 }
@@ -330,24 +460,26 @@ function updatePlan(change) {
   renderPreview();
 }
 
-function finishFlight(impact, time) {
-  outcome = impact ? { kind: "collision", time, contact: impact }
+function finishFlight(event, time) {
+  outcome = event ? { kind: event.kind, time, cause: event.cause, contact: event.contact }
     : { kind: gateIsOpen(flight) ? "delivered" : "missed", time };
   phase = "debrief";
   preview = "outcome";
+  settle();
   save();
   renderControls();
 }
 
 function fly(toParking) {
   if (!screening || animating) return;
+  if (toParking && company.cash < flight.cost) return;
   const start = toParking ? flight.launch : flight.parking;
   const destination = toParking ? flight.parking : flight.arrival;
-  const impact = firstImpact(scenario, plan, screening.hazardous, start, destination);
-  const end = impact?.time ?? destination;
+  const event = firstEvent(scenario, plan, screening.hazardous, start, destination);
+  const end = event?.time ?? destination;
   const done = () => {
     animating = false;
-    if (!toParking || impact) finishFlight(impact, end);
+    if (!toParking || event) finishFlight(event, end);
     else {
       phase = "parking";
       preview = "parking";
@@ -401,7 +533,7 @@ function openNextFlight() {
   renderControls();
   renderProgress();
   renderReport();
-  worker.postMessage({ type: "start", attempt });
+  worker.postMessage({ type: "start", attempt, contractId: contract.id });
 }
 
 function receiveWorker({ data }) {
@@ -413,7 +545,7 @@ function receiveWorker({ data }) {
       if (resume.phase === "parking") {
         phase = "parking";
         preview = "parking";
-      } else if (resume.phase === "debrief" && ["collision", "missed", "delivered"].includes(resume.outcome?.kind)
+      } else if (resume.phase === "debrief" && outcomeKinds.includes(resume.outcome?.kind)
         && Number.isFinite(resume.outcome.time)) {
         phase = "debrief";
         preview = "outcome";
@@ -422,6 +554,7 @@ function receiveWorker({ data }) {
     }
     resume = undefined;
     flight = flightPlan(scenario, plan);
+    if (phase === "debrief") settle();
     map.setTraffic(data.display, scenario.start);
     map.setFlight(scenario, plan, flight);
     byId("traffic-source").textContent = `${number.format(data.count)} objects · ${data.source}`;
@@ -476,9 +609,20 @@ controls.addEventListener("input", event => {
   }
   if (name === "launchMinute" || name === "coastMinutes") updatePlan({ [name]: Number(value) });
   if (name === "burn") updatePlan({ burn: value });
+  if (phase === "plan" && ["testing", "insurance", "recovery"].includes(name)) updatePlan({ [name]: value });
 });
+controls.addEventListener("toggle", event => {
+  if (event.target.classList?.contains("breakdown")) breakdownOpen = event.target.open;
+}, true);
 controls.addEventListener("click", event => {
   if (animating) return;
+  const response = event.target.closest("[data-response]")?.dataset.response;
+  if (response && phase === "parking" && plan.response === undefined) {
+    updatePlan({ response });
+    renderControls();
+    byId("panel-title").focus({ preventScroll: true });
+    return;
+  }
   switch (event.target.closest("[data-action]")?.dataset.action) {
     case "align": {
       const launchMinute = suggestedLaunch(scenario, plan);
@@ -522,7 +666,7 @@ try {
   worker = new Worker("./mission-worker.js");
   worker.addEventListener("message", receiveWorker);
   worker.addEventListener("error", screeningFailed);
-  worker.postMessage({ type: "start", attempt });
+  worker.postMessage({ type: "start", attempt, contractId: contract.id });
 } catch {
   screeningFailed();
 }
